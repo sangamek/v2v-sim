@@ -1,72 +1,110 @@
-import { BOX_HALF, edgePoint, tileAt, type Point } from './geometry.js';
+import { BOX_HALF, TILE_SIZE, edgePoint, type Point } from './geometry.js';
 import type { Approach, RouteKind } from './types.js';
 
-export interface Route { id: string; approach: Approach; kind: RouteKind; points: Point[]; length: number; speedCap: number; tiles: number[]; radius: number | null; center: Point | null; entryEndS: number; outboundStartS: number }
+export interface Route {
+  id: string; approach: Approach; kind: RouteKind; points: Point[]; length: number;
+  speedCap: number; tiles: number[]; radius: number | null; center: Point | null;
+  entryEndS: number; outboundStartS: number; arcStartAngle: number | null; arcSweep: number;
+}
 export interface RoutePose { position: Point; heading: number }
-const direction: Record<Approach, Point> = { N: { x: 0, y: -1 }, E: { x: -1, y: 0 }, S: { x: 0, y: 1 }, W: { x: 1, y: 0 } };
-const outbound: Record<Approach, Approach> = { N: 'S', E: 'W', S: 'N', W: 'E' };
-const turnExit: Record<Approach, Record<'left' | 'right', Approach>> = {
-  N: { left: 'E', right: 'W' }, E: { left: 'S', right: 'N' },
-  S: { left: 'W', right: 'E' }, W: { left: 'N', right: 'S' },
+const direction: Record<Approach, Point> = {
+  N: { x: 0, y: -1 }, E: { x: -1, y: 0 },
+  S: { x: 0, y: 1 }, W: { x: 1, y: 0 },
 };
-
+const exits: Record<Approach, Record<RouteKind, Approach>> = {
+  N: { straight: 'S', left: 'E', right: 'W' }, E: { straight: 'W', left: 'S', right: 'N' },
+  S: { straight: 'N', left: 'W', right: 'E' }, W: { straight: 'E', left: 'N', right: 'S' },
+};
+export const exitApproach = (approach: Approach, kind: RouteKind): Approach => exits[approach][kind];
 const routeCache = new Map<string, Route>();
 export function makeRoute(approach: Approach, kind: RouteKind): Route {
-  const key = `${approach}-${kind}`, cached = routeCache.get(key);
+  const key = `${approach}-${kind}`;
+  const cached = routeCache.get(key);
   if (cached) return cached;
   const route = buildRoute(approach, kind);
   routeCache.set(key, route);
   return route;
 }
 function buildRoute(approach: Approach, kind: RouteKind): Route {
-  const exit = kind === 'straight' ? outbound[approach] : turnExit[approach][kind];
-  const start = edgePoint(approach, 0, true), end = edgePoint(exit, 0, false);
-  let points = [start, end], radius: number | null = null, center: Point | null = null, entryEndS = 0, outboundStartS = 60 + BOX_HALF;
-  if (kind !== 'straight') ({ points, center, radius, entryEndS, outboundStartS } = turnPath(approach, kind, start, end));
-  const lengths = points.slice(1).map((p, i) => distance(points[i]!, p));
-  const length = lengths.reduce((a, b) => a + b, 0);
-  if (kind === 'straight') entryEndS = 60 - BOX_HALF;
-  return { id: `${approach}-${kind}`, approach, kind, points, length, speedCap: kind === 'right' ? 4 : kind === 'left' ? 6 : 11, tiles: crossedTiles(points, lengths), radius, center, entryEndS, outboundStartS };
-}
-export const allRoutes = (): Route[] => (['N', 'E', 'S', 'W'] as const).flatMap(a => (['straight', 'left', 'right'] as const).map(k => makeRoute(a, k)));
-export function routePose(route: Route, s: number): RoutePose { return poseOn(route.points, Math.max(0, Math.min(route.length, s))); }
-
-function turnPath(a: Approach, kind: 'left' | 'right', start: Point, end: Point): { points: Point[]; center: Point; radius: number; entryEndS: number; outboundStartS: number } {
-  const d = direction[a], exitFromInbound = direction[turnExit[a][kind]], exit = { x: -exitFromInbound.x, y: -exitFromInbound.y }, radius = kind === 'right' ? 1.75 : 5.25;
-  const side = kind === 'left' ? 1 : -1;
-  const boundary = Math.abs(d.x) ? { x: -Math.sign(d.x) * BOX_HALF, y: start.y } : { x: start.x, y: -Math.sign(d.y) * BOX_HALF };
-  const a0 = boundary;
-  const leftD = { x: -d.y, y: d.x }, leftExit = { x: -exit.y, y: exit.x };
-  const center = { x: a0.x + side * leftD.x * radius, y: a0.y + side * leftD.y * radius };
-  const b = { x: center.x - side * leftExit.x * radius, y: center.y - side * leftExit.y * radius };
-  const from = Math.atan2(a0.y - center.y, a0.x - center.x), to = Math.atan2(b.y - center.y, b.x - center.x);
-  let sweep = normalize(to - from);
-  if (Math.sign(sweep) !== side) sweep += side * 2 * Math.PI;
-  if (Math.abs(sweep) > Math.PI) sweep -= side * 2 * Math.PI;
-  const arc: Point[] = [];
-  const count = Math.ceil(Math.abs(sweep) * radius / 0.1);
-  for (let i = 0; i <= count; i++) { const angle = from + sweep * i / count; arc.push({ x: center.x + radius * Math.cos(angle), y: center.y + radius * Math.sin(angle) }); }
-  const points = [start, a0, ...arc.slice(1, -1), b, end];
-  const entryEndS = distance(start, a0);
-  const arcLength = arc.slice(1).reduce((sum, point, index) => sum + distance(arc[index]!, point), 0);
-  const outboundStartS = entryEndS + arcLength;
-  return { points, center, radius, entryEndS, outboundStartS };
-}
-function crossedTiles(points: Point[], lengths: number[]): number[] {
-  const result: number[] = [];
-  const length = lengths.reduce((sum, item) => sum + item, 0);
-  for (let s = 0; s <= length; s += 0.001) { const tile = tileAt(poseOn(points, s).position); if (tile !== null && !result.includes(tile)) result.push(tile); }
-  return result;
-}
-function poseOn(points: Point[], s: number): RoutePose {
-  let left = s;
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1]!, b = points[i]!, length = distance(a, b);
-    if (length <= 1e-12) { if (i === points.length - 1) return { position: b, heading: 0 }; continue; }
-    if (left <= length || i === points.length - 1) { const f = Math.min(1, left / length); return { position: { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }, heading: Math.atan2(b.y - a.y, b.x - a.x) }; }
-    left -= length;
+  const start = edgePoint(approach, 0, true), end = edgePoint(exitApproach(approach, kind), 0, false);
+  const entryEndS = kind === 'straight' ? 60 - BOX_HALF : 60 - BOX_HALF;
+  const radius = kind === 'straight' ? null : kind === 'right' ? 1.75 : 5.25;
+  let center: Point | null = null, arcStartAngle: number | null = null, arcSweep = 0;
+  let a0 = start, b = end;
+  if (radius !== null) {
+    const d = direction[approach], exitDir = direction[exitApproach(approach, kind)];
+    const travelOut = { x: -exitDir.x, y: -exitDir.y }, side = kind === 'left' ? 1 : -1;
+    a0 = d.x ? { x: -Math.sign(d.x) * BOX_HALF, y: start.y } : { x: start.x, y: -Math.sign(d.y) * BOX_HALF };
+    const leftD = { x: -d.y, y: d.x }, leftExit = { x: -travelOut.y, y: travelOut.x };
+    center = { x: a0.x + side * leftD.x * radius, y: a0.y + side * leftD.y * radius };
+    b = { x: center.x - side * leftExit.x * radius, y: center.y - side * leftExit.y * radius };
+    arcStartAngle = Math.atan2(a0.y - center.y, a0.x - center.x);
+    arcSweep = kind === 'left' ? Math.PI / 2 : -Math.PI / 2;
   }
-  return { position: points.at(-1)!, heading: 0 };
+  const arcLength = radius === null ? 0 : radius * Math.abs(arcSweep);
+  const outboundStartS = kind === 'straight' ? 60 + BOX_HALF : entryEndS + arcLength;
+  const length = radius === null ? distance(start, end) : distance(start, a0) + arcLength + distance(b, end);
+  const partial: Route = {
+    id: `${approach}-${kind}`, approach, kind, points: radius === null ? [start, end] : [start, a0, b, end],
+    length, speedCap: kind === 'right' ? 4 : kind === 'left' ? 6 : 11,
+    tiles: [], radius, center, entryEndS, outboundStartS, arcStartAngle, arcSweep,
+  };
+  partial.tiles = crossedTiles(partial);
+  return partial;
+}
+export const allRoutes = (): Route[] => (['N', 'E', 'S', 'W'] as const)
+  .flatMap(a => (['straight', 'left', 'right'] as const).map(k => makeRoute(a, k)));
+export function routePose(route: Route, s: number): RoutePose {
+  const at = Math.max(0, Math.min(route.length, s));
+  if (route.radius === null) return linePose(route.points[0]!, route.points[1]!, at);
+  if (at < route.entryEndS) return linePose(route.points[0]!, route.points[1]!, at);
+  if (at <= route.outboundStartS) {
+    const progress = (at - route.entryEndS) / route.radius;
+    const angle = route.arcStartAngle! + Math.sign(route.arcSweep) * progress;
+    const position = {
+      x: route.center!.x + route.radius * Math.cos(angle),
+      y: route.center!.y + route.radius * Math.sin(angle),
+    };
+    return { position, heading: angle + Math.sign(route.arcSweep) * Math.PI / 2 };
+  }
+  return linePose(route.points[2]!, route.points[3]!, at - route.outboundStartS);
+}
+function linePose(a: Point, b: Point, distanceAlong: number): RoutePose {
+  const length = distance(a, b), f = length ? Math.max(0, Math.min(1, distanceAlong / length)) : 0;
+  return {
+    position: { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f },
+    heading: Math.atan2(b.y - a.y, b.x - a.x),
+  };
+}
+function crossedTiles(route: Route): number[] {
+  const found = new Set<number>();
+  const step = 0.01;
+  for (let s = 0; s <= route.length; s += step) {
+    const pose = routePose(route, s);
+    for (let tile = 0; tile < 16; tile++) if (footprintHitsTile(pose, tile)) found.add(tile);
+  }
+  const end = routePose(route, route.length);
+  for (let tile = 0; tile < 16; tile++) if (footprintHitsTile(end, tile)) found.add(tile);
+  return [...found].sort((a, b) => firstOccupation(route, a) - firstOccupation(route, b) || a - b);
+}
+function firstOccupation(route: Route, tile: number): number {
+  for (let s = 0; s <= route.length; s += 0.01) if (footprintHitsTile(routePose(route, s), tile)) return s;
+  return route.length;
+}
+function footprintHitsTile(pose: RoutePose, tile: number): boolean {
+  const x = -BOX_HALF + (tile % 4 + 0.5) * TILE_SIZE;
+  const y = -BOX_HALF + (Math.floor(tile / 4) + 0.5) * TILE_SIZE;
+  const u = { x: Math.cos(pose.heading), y: Math.sin(pose.heading) };
+  const v = { x: -u.y, y: u.x };
+  const tileHalf = TILE_SIZE / 2;
+  for (const axis of [u, v, { x: 1, y: 0 }, { x: 0, y: 1 }]) {
+    const carRadius = 2.25 * Math.abs(u.x * axis.x + u.y * axis.y)
+      + 0.9 * Math.abs(v.x * axis.x + v.y * axis.y);
+    const tileRadius = tileHalf * (Math.abs(axis.x) + Math.abs(axis.y));
+    const centerDistance = Math.abs((x - pose.position.x) * axis.x + (y - pose.position.y) * axis.y);
+    // Strict SAT: rectangles that only touch at an edge do not occupy the tile.
+    if (centerDistance >= carRadius + tileRadius) return false;
+  }
+  return true;
 }
 function distance(a: Point, b: Point): number { return Math.hypot(a.x - b.x, a.y - b.y); }
-function normalize(angle: number): number { while (angle > Math.PI) angle -= 2 * Math.PI; while (angle < -Math.PI) angle += 2 * Math.PI; return angle; }
