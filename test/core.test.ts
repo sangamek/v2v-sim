@@ -4,7 +4,7 @@ import { random } from '../src/core/rng.js';
 import { makeRoute, routePose } from '../src/core/routes.js';
 import { edgePoint, tileAt } from '../src/core/geometry.js';
 import { footprintDistance, outcomesStep, overlaps, type Rect } from '../src/core/outcomes.js';
-import { advanceSpeed, followingTargetSpeed } from '../src/core/movement.js';
+import { advanceSpeed, followingTargetSpeed, laneProgress, movementStep, sameLeg } from '../src/core/movement.js';
 import { addEvent } from '../src/core/events.js';
 
 const config = (extra: Partial<SimConfig> = {}): SimConfig => ({ connectedPct: 60, lossPct: 0, latencyMs: 0, densityPerMin: 30, sensorRangeM: 30, ...extra });
@@ -69,6 +69,11 @@ describe('4 thresholds and config bounds', () => {
     expect(at.activeNear).toEqual([]);
     const over = nearWorld(1.001); outcomesStep(over); expect(over.nearMisses).toBe(0);
     expect(over.activeNear).toEqual([]);
+  });
+  it('draws nonzero Poisson first arrivals independently for each seed', () => {
+    const arrivals = [11, 12, 13, 14].map(seed => createWorld(config({ densityPerMin: 2 }), seed).nextArrival);
+    expect(arrivals.flat().every(value => value > 0)).toBe(true);
+    expect(new Set(arrivals.map(value => value[0])).size).toBeGreaterThan(1);
   });
   it('removes wrecks after exactly 40 ticks and excludes them from throughput', () => {
     const w = createWorld(config({ spawnSchedule: [] }), 1);
@@ -141,16 +146,31 @@ describe('5 traffic', () => {
   it('keeps dense same-lane approach flow collision-free', () => {
     const w = createWorld(config({ densityPerMin: 30 }), 31);
     const approachById = new Map<number, string>();
+    const routeById = new Map<number, string>();
     for (let i = 0; i < 12000; i++) {
       const prior = new Map(w.cars.map(c => [c.id, { s: c.s, speed: c.speed, wreck: c.wreckUntil }]));
       step(w);
-      for (const event of events(w, tick(w) - 1)) if (event.type === 'spawn') approachById.set(event.carId, event.approach);
+      for (const event of events(w, tick(w) - 1)) if (event.type === 'spawn') { approachById.set(event.carId, event.approach); routeById.set(event.carId, event.route); }
       for (const event of events(w, tick(w) - 1)) if (event.type === 'collision' && approachById.get(event.carA) === approachById.get(event.carB)) {
         const a = w.cars.find(c => c.id === event.carA)!, b = w.cars.find(c => c.id === event.carB)!;
         expect(a.s >= makeRoute(a.approach, a.route).entryEndS || b.s >= makeRoute(b.approach, b.route).entryEndS, JSON.stringify({ tick: tick(w), a: { id: a.id, approach: a.approach, s: a.s, route: a.route, prior: prior.get(a.id) }, b: { id: b.id, approach: b.approach, s: b.s, route: b.route, prior: prior.get(b.id) } })).toBe(true);
       }
+      for (const event of events(w, tick(w) - 1)) if (event.type === 'collision') {
+        const a = w.cars.find(c => c.id === event.carA)!, b = w.cars.find(c => c.id === event.carB)!;
+        const outA = outboundFor(a.approach, routeById.get(a.id) as 'straight' | 'left' | 'right');
+        const outB = outboundFor(b.approach, routeById.get(b.id) as 'straight' | 'left' | 'right');
+        if (outA === outB && a.s >= makeRoute(a.approach, a.route).outboundStartS && b.s >= makeRoute(b.approach, b.route).outboundStartS) {
+          expect(false, `same outbound leg collision at tick ${tick(w)}: ${event.carA}/${event.carB}`).toBe(true);
+        }
+      }
     }
   }, 120000);
+  it('does not blanket-cap a straight follower 40 m behind a left turner', () => {
+    const w = createWorld(config({ spawnSchedule: [] }), 8);
+    w.cars = [car(1, 40, 'N', 'left', 6), car(2, 0, 'N', 'straight', 11)]; w.nextId = 3;
+    movementStep(w);
+    expect(w.cars.find(c => c.id === 2)!.speed).toBe(11);
+  });
   it('queues blocked scheduled arrivals, later spawns them, and replaces Poisson arrivals', () => {
     const schedule = [0, 0, 1].map(tickNo => ({ tick: tickNo, approach: 'N' as const, route: 'straight' as const, connected: false, speed: 11 }));
     const w = createWorld(config({ spawnSchedule: schedule }), 5);
@@ -168,6 +188,20 @@ describe('5 traffic', () => {
     const scheduledEvents = new Map<number, number>();
     for (let i = 0; i < 12; i++) { step(exact); for (const e of events(exact, tick(exact) - 1)) if (e.type === 'spawn') scheduledEvents.set(e.carId, e.tick); }
     expect([...scheduledEvents.values()]).toEqual([0, 5, 9]); expect(counters(exact).spawned).toBe(3);
+  });
+  it('keeps a wreck at the entry blocking scheduled spawning until removal', () => {
+    const w = createWorld(config({ spawnSchedule: [{ tick: 0, approach: 'N', route: 'straight', connected: false, speed: 11 }] }), 8);
+    w.cars = [{ ...car(99, 5), wreckUntil: 40 }];
+    step(w); expect(counters(w).spawned).toBe(0); expect(counters(w).backlog).toBe(1);
+    w.tick = 40; step(w); expect(counters(w).spawned).toBe(0); expect(w.cars.some(c => c.id === 99)).toBe(false);
+    step(w); expect(counters(w).spawned).toBe(1);
+  });
+  it('calculates a scheduled 11 m/s car delay from its entry speed', () => {
+    const w = createWorld(config({ spawnSchedule: [{ tick: 0, approach: 'N', route: 'straight', connected: false, speed: 11 }] }), 10);
+    for (let i = 0; i < 300 && counters(w).exited === 0; i++) step(w);
+    expect(counters(w).exited).toBe(1);
+    expect(counters(w).meanDelay).toBeGreaterThanOrEqual(0);
+    expect(counters(w).meanDelay).toBeLessThanOrEqual(0.05);
   });
 });
 
@@ -199,8 +233,23 @@ describe('6 routes', () => {
       for (let s = 0; s <= route.length; s += 0.001) { const id = tileAt(routePose(route, s).position); if (id !== null && !sampled.includes(id)) sampled.push(id); }
       expect(route.tiles).toEqual(sampled);
       if (route.approach === 'N' && route.kind === 'straight') expect(route.tiles).toEqual([13, 9, 5, 1]);
+      expect(tileAt(routePose(route, route.entryEndS - 0.001).position)).toBeNull();
+      expect(tileAt(routePose(route, route.entryEndS + 0.001).position)).not.toBeNull();
+      expect(tileAt(routePose(route, route.outboundStartS - 0.001).position)).not.toBeNull();
+      expect(tileAt(routePose(route, route.outboundStartS + 0.001).position)).toBeNull();
       if (route.radius && route.center) for (const p of route.points.slice(2, -2)) expect(Math.hypot(p.x - route.center.x, p.y - route.center.y)).toBeCloseTo(route.radius, 8);
     }
+  });
+  it('orders a straight car and a turner merged onto the same outbound leg', () => {
+    expect(sameLeg(car(3, 57, 'N', 'straight'), car(4, 57, 'N', 'right'))).toBe(false);
+    const straightRoute = makeRoute('N', 'straight'), turnRoute = makeRoute('E', 'left');
+    const straight = car(1, straightRoute.outboundStartS + 20, 'N', 'straight');
+    const turner = car(2, turnRoute.outboundStartS + 10, 'E', 'left');
+    expect(sameLeg(straight, turner)).toBe(true);
+    expect(laneProgress(straight) - laneProgress(turner)).toBe(10);
+    straight.s = straightRoute.outboundStartS + 8;
+    turner.s = turnRoute.outboundStartS + 12;
+    expect(laneProgress(turner) - laneProgress(straight)).toBe(4);
   });
 });
 
@@ -212,5 +261,10 @@ describe('7 source purity', () => {
     for (const [file, source] of Object.entries(sources)) expect(source, file).not.toMatch(forbidden);
   });
 });
-function car(id: number, s: number) { return { id, approach: 'N' as const, route: 'straight' as const, connected: false, s, speed: 0, braking: false, spawnedTick: 0, startS: 0, freeFlowTime: 0, wreckUntil: null }; }
+function car(id: number, s: number, approach: 'N' | 'E' | 'S' | 'W' = 'N', route: 'straight' | 'left' | 'right' = 'straight', speed = 0) { return { id, approach, route, connected: false, s, speed, braking: false, spawnedTick: 0, startS: 0, freeFlowTime: 0, wreckUntil: null }; }
+function outboundFor(a: 'N' | 'E' | 'S' | 'W', route: 'straight' | 'left' | 'right'): string {
+  if (route === 'straight') return ({ N: 'S', E: 'W', S: 'N', W: 'E' } as const)[a];
+  if (route === 'right') return ({ N: 'W', E: 'N', S: 'E', W: 'S' } as const)[a];
+  return ({ N: 'E', E: 'S', S: 'W', W: 'N' } as const)[a];
+}
 function angleDiff(a: number, b: number): number { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; }

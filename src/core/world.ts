@@ -1,13 +1,13 @@
 import { APPROACHES, ROUTE_KINDS, type CarView, type CountersView, type SimConfig, type World, type WorldSnapshot } from './types.js';
 import { makeRoute, routePose } from './routes.js';
-import { movementStep } from './movement.js';
+import { arrivalDelayTicks, movementStep } from './movement.js';
 import { outcomesStep } from './outcomes.js';
 import { eventsSince, pruneEvents } from './events.js';
 
 export function createWorld(config: SimConfig, seed: number): World {
   validate(config);
   if (!Number.isInteger(seed)) throw new Error('seed must be an integer');
-  return { config: structuredClone(config), seed, tick: 0, nextId: 1, cars: [], events: [], backlog: [], nextArrival: [0, 0, 0, 0], spawnIndex: [0, 0, 0, 0], spawnedSchedule: [], exited: 0, delays: [], collisionCounts: { connectedConnected: 0, connectedUnconnected: 0, unconnectedUnconnected: 0, total: 0 }, nearMisses: 0, activeNear: [] };
+  return { config: structuredClone(config), seed, tick: 0, nextId: 1, cars: [], events: [], backlog: [], nextArrival: APPROACHES.map((_, i) => arrivalDelayTicks(seed, i, 0, config.densityPerMin)), spawnIndex: [0, 0, 0, 0], spawnedSchedule: [], exited: 0, delays: [], collisionCounts: { connectedConnected: 0, connectedUnconnected: 0, unconnectedUnconnected: 0, total: 0 }, nearMisses: 0, activeNear: [] };
 }
 export function step(world: World): void { movementStep(world); outcomesStep(world); world.tick++; pruneEvents(world); }
 export function snapshot(world: World): WorldSnapshot { return structuredClone(world); }

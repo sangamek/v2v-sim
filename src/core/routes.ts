@@ -21,7 +21,7 @@ export function makeRoute(approach: Approach, kind: RouteKind): Route {
 function buildRoute(approach: Approach, kind: RouteKind): Route {
   const exit = kind === 'straight' ? outbound[approach] : turnExit[approach][kind];
   const start = edgePoint(approach, 0, true), end = edgePoint(exit, 0, false);
-  let points = [start, end], radius: number | null = null, center: Point | null = null, entryEndS = 0, outboundStartS = 60 - BOX_HALF;
+  let points = [start, end], radius: number | null = null, center: Point | null = null, entryEndS = 0, outboundStartS = 60 + BOX_HALF;
   if (kind !== 'straight') ({ points, center, radius, entryEndS, outboundStartS } = turnPath(approach, kind, start, end));
   const lengths = points.slice(1).map((p, i) => distance(points[i]!, p));
   const length = lengths.reduce((a, b) => a + b, 0);
@@ -48,7 +48,8 @@ function turnPath(a: Approach, kind: 'left' | 'right', start: Point, end: Point)
   for (let i = 0; i <= count; i++) { const angle = from + sweep * i / count; arc.push({ x: center.x + radius * Math.cos(angle), y: center.y + radius * Math.sin(angle) }); }
   const points = [start, a0, ...arc.slice(1, -1), b, end];
   const entryEndS = distance(start, a0);
-  const outboundStartS = entryEndS + Math.abs(sweep) * radius;
+  const arcLength = arc.slice(1).reduce((sum, point, index) => sum + distance(arc[index]!, point), 0);
+  const outboundStartS = entryEndS + arcLength;
   return { points, center, radius, entryEndS, outboundStartS };
 }
 function crossedTiles(points: Point[], lengths: number[]): number[] {
