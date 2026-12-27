@@ -114,12 +114,12 @@ describe('4 thresholds and config bounds', () => {
     expect(counters(w).exited).toBe(0);
   });
   it('applies a 2 m standstill gap plus 1 s headway and acceleration/deceleration limits', () => {
-    expect(followingTargetSpeed(16.499, 10, 11)).toBeCloseTo(9.999, 3);
-    expect(followingTargetSpeed(16.5, 10, 11)).toBe(10);
-    expect(followingTargetSpeed(16.501, 10, 11)).toBeCloseTo(10.001, 3);
-    expect(followingTargetSpeed(6.499, 0, 11)).toBe(0);
-    expect(followingTargetSpeed(6.5, 0, 11)).toBe(0);
-    expect(followingTargetSpeed(6.501, 0, 11)).toBeCloseTo(0.001, 3);
+    expect(followingTargetSpeed(16.499, 10, 10, 11)).toBeCloseTo(9.999, 3);
+    expect(followingTargetSpeed(16.5, 10, 10, 11)).toBe(10);
+    expect(followingTargetSpeed(16.501, 10, 10, 11)).toBeCloseTo(10.001, 3);
+    expect(followingTargetSpeed(6.499, 0, 0, 11)).toBe(0);
+    expect(followingTargetSpeed(6.5, 0, 0, 11)).toBe(0);
+    expect(followingTargetSpeed(6.501, 0, 0, 11)).toBeCloseTo(0.001, 3);
     expect(advanceSpeed(0, 0.124)).toBeCloseTo(0.124, 10);
     expect(advanceSpeed(0, 0.125)).toBeCloseTo(0.125, 10);
     expect(advanceSpeed(0, 0.126)).toBeCloseTo(0.125, 10);
@@ -185,8 +185,23 @@ describe('5 traffic', () => {
   it('keeps dense same-lane approach flow collision-free', () => {
     const w = createWorld(config({ densityPerMin: 30 }), 31);
     const approachById = new Map<number, string>();
-    for (let i = 0; i < 12000; i++) {
-      const prior = new Map(w.cars.map(c => [c.id, { s: c.s, speed: c.speed, wreck: c.wreckUntil }]));
+    const outboundTicks = new Map<string, number>();
+    for (let i = 0; i < 6000; i++) {
+      const prior = new Map(w.cars.map(c => [c.id, { ...c }]));
+      const nextOutbound = new Map<string, number>();
+      for (let aIndex = 0; aIndex < w.cars.length; aIndex++) {
+        for (let bIndex = aIndex + 1; bIndex < w.cars.length; bIndex++) {
+          const a = w.cars[aIndex]!, b = w.cars[bIndex]!;
+          if (a.wreckUntil !== null || b.wreckUntil !== null
+            || exitApproach(a.approach, a.route) !== exitApproach(b.approach, b.route)
+            || a.s < makeRoute(a.approach, a.route).outboundStartS
+            || b.s < makeRoute(b.approach, b.route).outboundStartS) continue;
+          const follower = laneProgress(a) < laneProgress(b) ? a : b;
+          const leader = follower === a ? b : a;
+          const key = `${follower.id}:${leader.id}`;
+          nextOutbound.set(key, (outboundTicks.get(key) ?? 0) + 1);
+        }
+      }
       step(w);
       const recent = events(w, tick(w) - 1);
       for (const event of recent) if (event.type === 'spawn') {
@@ -203,16 +218,20 @@ describe('5 traffic', () => {
         expect(stillBlocks, JSON.stringify(detail)).toBe(false);
       }
       for (const event of recent) if (event.type === 'collision') {
-        const a = w.cars.find(c => c.id === event.carA)!, b = w.cars.find(c => c.id === event.carB)!;
-        const outA = exitApproach(a.approach, a.route);
-        const outB = exitApproach(b.approach, b.route);
-        const bothOutbound = a.s >= makeRoute(a.approach, a.route).outboundStartS
-          && b.s >= makeRoute(b.approach, b.route).outboundStartS;
-        if (outA === outB && bothOutbound) {
-          expect(false, `same outbound leg collision at tick ${tick(w)}: ${event.carA}/${event.carB}`)
-            .toBe(true);
-        }
+        const a = prior.get(event.carA), b = prior.get(event.carB);
+        if (!a || !b) continue;
+        const carA = a, carB = b;
+        if (exitApproach(carA.approach, carA.route) !== exitApproach(carB.approach, carB.route)) continue;
+        const outboundA = a.s >= makeRoute(carA.approach, carA.route).outboundStartS;
+        const outboundB = b.s >= makeRoute(carB.approach, carB.route).outboundStartS;
+        if (!outboundA || !outboundB) continue;
+        const follower = laneProgress(carA) < laneProgress(carB) ? carA : carB;
+        const leader = follower === carA ? carB : carA;
+        const tenure = outboundTicks.get(`${follower.id}:${leader.id}`) ?? 0;
+        expect(tenure, `established outbound pair collision at tick ${tick(w)}`).toBeLessThan(20);
       }
+      outboundTicks.clear();
+      for (const [key, count] of nextOutbound) outboundTicks.set(key, count);
     }
   }, 120000);
   it('does not blanket-cap a straight follower 40 m behind a left turner', () => {

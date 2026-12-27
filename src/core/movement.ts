@@ -31,7 +31,7 @@ function enqueueArrivals(world: World): void {
       world.backlog.push({ tick: world.tick, approach: APPROACHES[i]!,
         route: pickRoute(random(world.seed, 'route', i, seq)),
         connected: random(world.seed, 'connect', i, seq) < world.config.connectedPct / 100,
-        speed: 0 });
+        speed: 11 });
       // Accumulate continuous intervals, then spawn on the first integer tick at or after the sum.
       world.nextArrival[i] = world.nextArrival[i]!
         + arrivalDelayTicks(world.seed, i, seq + 1, world.config.densityPerMin);
@@ -42,8 +42,7 @@ function pickRoute(u: number): RouteKind { return u < 0.6 ? 'straight' : u < 0.8
 function spawnReady(world: World): void {
   for (let i = 0; i < world.backlog.length;) {
     const entry = world.backlog[i]!;
-    const blocked = world.cars.some(c => c.approach === entry.approach
-      && c.s - 2.25 < makeRoute(c.approach, c.route).entryEndS);
+    const blocked = world.cars.some(c => c.approach === entry.approach && c.s - 2.25 < 17.5);
     if (entry.tick > world.tick || blocked) { i++; continue; }
     world.backlog.splice(i, 1);
     const route = makeRoute(entry.approach, entry.route);
@@ -62,14 +61,9 @@ function moveCar(world: World, car: Car): void {
     .filter(item => item.gap > 0).sort((a, b) => a.gap - b.gap)[0];
   const ownLimit = speedLimit(route, car.s, car.speed);
   const target = ahead && ahead.gap <= 6.5 + car.speed + 8
-    ? followingTargetSpeed(ahead.gap, car.speed, ownLimit) : ownLimit;
+    ? followingTargetSpeed(ahead.gap, car.speed, ahead.other.speed, ownLimit) : ownLimit;
   const oldSpeed = car.speed;
-  let newSpeed = advanceSpeed(car.speed, target, ahead?.gap, ahead?.other.speed);
-  if (ahead) {
-    const safeSpeed = (ahead.gap - 6.5) / (1 + DT);
-    newSpeed = Math.min(newSpeed, Math.max(0, safeSpeed));
-  }
-  car.speed = newSpeed;
+  car.speed = advanceSpeed(car.speed, target, ahead?.gap, ahead?.other.speed);
   car.braking = car.speed < oldSpeed;
   car.s += car.speed * DT;
   if (car.s >= route.length) {
@@ -120,8 +114,10 @@ export function advanceSpeed(speed: number, target: number, gap = Infinity, lead
   const deceleration = requiredDeceleration > 4 ? Math.min(7, requiredDeceleration) : 4;
   return Math.max(target, speed - Math.min(deceleration, -delta / DT) * DT);
 }
-export function followingTargetSpeed(gap: number, followerSpeed: number, cruise: number): number {
-  const room = gap - 6.5 - followerSpeed;
+export function followingTargetSpeed(
+  gap: number, followerSpeed: number, leaderSpeed: number, cruise: number,
+): number {
+  const room = gap - 6.5 - followerSpeed + (leaderSpeed - followerSpeed) * DT;
   const safeSpeed = followerSpeed + room / (1 + DT);
   return Math.max(0, Math.min(cruise, safeSpeed, followerSpeed + 2.5 * DT));
 }
