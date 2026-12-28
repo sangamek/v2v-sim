@@ -4,11 +4,11 @@ import { makeRoute, routePose } from './routes.js';
 import type { Car, World } from './types.js';
 
 const HALF_LENGTH = 2.25, HALF_WIDTH = 0.9;
-const COS_HALF_FOV = Math.cos(Math.PI / 3); // 120 degree field of view
+const COS_HALF_FOV = 0.5; // 120 degree field of view: cos 60 degrees, exact so a corner at 60.0 degrees is seen
 /** Reaction delay: 0.3 s from the first tick a car is seen to the first tick the driver can act on it. */
 export const REACTION_TICKS = 6;
 interface Pt { x: number; y: number }
-interface Pose { x: number; y: number; heading: number }
+export interface Pose { x: number; y: number; heading: number }
 
 const poseOf = (car: Car): Pose => {
   const pose = routePose(makeRoute(car.approach, car.route), car.s);
@@ -34,7 +34,7 @@ function crossesBuilding(a: Pt, b: Pt): boolean {
   });
 }
 /** Seen when any corner of the target is in range, in the field of view and has a line clear of buildings. */
-function sees(observer: Pose, target: Pose, rangeM: number): boolean {
+export function sees(observer: Pose, target: Pose, rangeM: number): boolean {
   const ux = Math.cos(observer.heading), uy = Math.sin(observer.heading);
   const from = { x: observer.x + ux * HALF_LENGTH, y: observer.y + uy * HALF_LENGTH };
   if (Math.hypot(target.x - from.x, target.y - from.y) > rangeM + 3) return false;

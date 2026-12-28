@@ -20,8 +20,6 @@ const STOP_BUFFER_M = 0.2;
  * arrival times can make four cars waiting at four stop lines each yield to the next one forever.
  */
 const WAITING_SPEED = 1;
-/** A yield that needs more braking than this (m/s²) is not feasible; the other car must yield instead. */
-const FEASIBLE_DECEL = 6;
 
 /** What one car believes about another (or itself): position along its route and speed at "now". */
 interface Est {
@@ -98,18 +96,22 @@ function arrivalCap(x: Est, other: Est, tiles: number[]): { cap: number; dist: n
   }
   return best;
 }
-const brakingNeeded = (x: Est, plan: { cap: number; dist: number }): number =>
-  plan.cap >= x.speed ? 0 : (x.speed ** 2 - plan.cap ** 2) / (2 * Math.max(plan.dist, 0.1));
 
-/** Everything `car` currently knows about other cars: messages first, then the sensor for the rest. */
+/**
+ * Everything `car` currently knows about other cars: messages first (stale ones extrapolated), then the sensor for
+ * the rest. The one exception is a wreck the car has actionably sighted: it is used where it stands, not as the
+ * moving car its last message described.
+ */
 function knowledge(world: World, car: Car, byId: Map<number, Car>): Est[] {
-  const known: Est[] = [], heard = new Set<number>();
+  const known: Est[] = [], heard = new Set<number>(), sighted = new Set(actionableSightings(world, car.id));
   for (const msg of Object.values(world.v2v.inbox[String(car.id)] ?? {})) {
-    if (!byId.has(msg.sender)) continue;
+    const sender = byId.get(msg.sender);
+    if (!sender) continue;
+    if (sender.wreckUntil !== null && sighted.has(msg.sender)) continue;
     known.push(fromBsm(world, msg));
     heard.add(msg.sender);
   }
-  for (const id of actionableSightings(world, car.id)) {
+  for (const id of sighted) {
     const other = byId.get(id);
     if (other && !heard.has(id)) known.push(fromCar(other));
   }
@@ -121,16 +123,14 @@ function knowledge(world: World, car: Car, byId: Map<number, Car>): Est[] {
 const entryOf = (e: Est, shared: number[]): number =>
   Math.min(...shared.map(t => occupancy(e, t)?.[0] ?? Infinity)) + (e.stale ? STALE_WIDEN_S : 0);
 const bothWaiting = (a: Est, b: Est): boolean => a.speed < WAITING_SPEED && b.speed < WAITING_SPEED;
-/** True if `self` must give way to `other` under first-to-arrive-goes, the one tick tie-break and feasibility. */
+/**
+ * True if `self` must give way to `other`: the earlier entry to the first shared tile goes, and arrivals within
+ * one tick (inclusive) are a tie that the lower id wins. How hard the yielder must brake never changes who yields.
+ */
 function mustYield(self: Est, other: Est, shared: number[]): boolean {
   const diff = entryOf(self, shared) - entryOf(other, shared);
-  const primary = bothWaiting(self, other) || Math.abs(diff) < DT - 1e-9 || Number.isNaN(diff)
+  return bothWaiting(self, other) || Math.abs(diff) <= DT + 1e-9 || Number.isNaN(diff)
     ? self.id > other.id : diff > 0;
-  const mine = brakingNeeded(self, arrivalCap(self, other, shared));
-  const theirs = brakingNeeded(other, arrivalCap(other, self, shared));
-  if (primary && mine > FEASIBLE_DECEL && theirs <= FEASIBLE_DECEL) return false;
-  if (!primary && theirs > FEASIBLE_DECEL && mine <= FEASIBLE_DECEL) return true;
-  return primary;
 }
 /** One `yield` event per episode: not again for the same car pair within a second of it last giving way. */
 function announceYield(world: World, carId: number, target: number): void {

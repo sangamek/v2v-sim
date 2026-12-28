@@ -2,9 +2,10 @@ import {
   counters, createWorld, events, step, tick,
   type CountersView, type SimConfig, type SimEvent,
 } from '../core/index.js';
+import { DT } from '../core/types.js';
 import type { Scenario } from './types.js';
 
-const TICKS_PER_SECOND = 20;
+const TICKS_PER_SECOND = Math.round(1 / DT);
 export interface PaneResult {
   collisions: number;
   yieldEvents: number;

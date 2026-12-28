@@ -75,7 +75,12 @@ function collide(world: World, a: Car, b: Car): void {
   world.collisionCounts[kind]++; world.collisionCounts.total++;
   addEvent(world, { type: 'collision', tick: world.tick, carA: a.id, carB: b.id, kind });
   // Wrecks last 40 ticks, which is 2 seconds at 20 ticks per second.
-  for (const car of [a, b]) if (car.wreckUntil === null) { car.speed = 0; car.wreckUntil = world.tick + 40; }
+  for (const car of [a, b]) {
+    if (car.wreckUntil !== null) continue;
+    car.speed = 0; car.wreckUntil = world.tick + 40;
+    // A wreck yields to no one: drop what it was giving way to.
+    delete world.v2v.yieldingTo[String(car.id)]; delete world.v2v.conflicts[String(car.id)];
+  }
 }
 function rectFor(car: Car): Rect {
   const pose = routePose(makeRoute(car.approach, car.route), car.s);

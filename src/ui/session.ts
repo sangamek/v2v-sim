@@ -47,7 +47,7 @@ export class Session {
   }
   cars(id: PaneId): CarView[] { return cars(this.panes[id].world); }
   counters(id: PaneId): CountersView { return counters(this.panes[id].world); }
-  /** Ids of cars the sensor reported seeing in the last second, or null if the core never reports it. */
+  /** Ids of the cars whose sensor reported a sighting in the last second, or null before any `detected` event. */
   sensorSeers(id: PaneId): Set<number> | null {
     if (!this.sawDetected) return null;
     const w = this.panes[id].world;

@@ -32,11 +32,11 @@ export function messagingStep(world: World): void {
 function send(world: World, sender: Car, connected: Car[], positions: Map<number, Pt>): void {
   const state = world.v2v, key = String(sender.id);
   const seq = state.lastSent[key] ? state.lastSent[key]!.seq + 1 : 0;
+  const accel = acceleration(world, sender);
   const msg: Bsm = {
     sender: sender.id, seq, tSent: world.tick, approach: sender.approach, route: sender.route, s: sender.s,
-    speed: sender.speed, accel: acceleration(world, sender), brakeIntent: 'none',
+    speed: sender.speed, accel, brakeIntent: accel < -4 ? 'hard' : accel < 0 ? 'comfortable' : 'none',
   };
-  msg.brakeIntent = msg.accel < -4 ? 'hard' : msg.accel < 0 ? 'comfortable' : 'none';
   state.lastSent[key] = msg;
   state.sent++;
   addEvent(world, { type: 'msgSent', tick: world.tick, sender: sender.id, messageSeq: seq });
@@ -86,6 +86,8 @@ function forget(world: World): void {
   }
   for (const key of Object.keys(world.v2v.lastSent)) if (!alive.has(key)) delete world.v2v.lastSent[key];
   for (const key of Object.keys(world.v2v.lastYield)) if (!alive.has(key)) delete world.v2v.lastYield[key];
+  for (const key of Object.keys(world.v2v.conflicts)) if (!alive.has(key)) delete world.v2v.conflicts[key];
+  for (const key of Object.keys(world.v2v.yieldingTo)) if (!alive.has(key)) delete world.v2v.yieldingTo[key];
 }
 /** Mean acceleration (m/s²) since this car's previous message; 0 for its first. */
 function acceleration(world: World, car: Car): number {
