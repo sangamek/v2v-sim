@@ -1,7 +1,7 @@
 import { byId } from './controls.js';
 import { drawSpark, SERIES_LABELS, seriesTotals } from './charts.js';
 import { formatRoute } from './format.js';
-import { inspectorRows } from './inspector.js';
+import { inspectorPanel } from './inspector.js';
 import { PANE_IDS, type PaneId, type Session } from './session.js';
 import { SERIES_KEYS, type SeriesKey } from './sparkline.js';
 
@@ -47,11 +47,12 @@ export class SidePanel {
   private drawInspector(): void {
     const sel = this.selected;
     const rowsEl = byId('inspector-rows');
-    byId('inspector-empty').hidden = sel !== null; rowsEl.hidden = sel === null;
-    byId('inspector-close').hidden = sel === null;
-    if (!sel) return;
-    const car = this.session.cars(sel.pane).find(c => c.id === sel.id);
-    const rows = inspectorRows({ car, carId: sel.id, seers: this.session.sensorSeers(sel.pane) });
+    const car = sel ? this.session.cars(sel.pane).find(c => c.id === sel.id) : undefined;
+    const { visible, rows } = inspectorPanel(sel && {
+      car, carId: sel.id, seers: this.session.sensorSeers(sel.pane),
+    });
+    byId('inspector-empty').hidden = visible; rowsEl.hidden = !visible;
+    byId('inspector-close').hidden = !visible;
     const key = JSON.stringify(rows);
     if (key === this.lastRows) return;
     this.lastRows = key;

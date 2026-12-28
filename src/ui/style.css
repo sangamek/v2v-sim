@@ -5,6 +5,8 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+/* Author display rules (grid, flex) would otherwise beat the user-agent [hidden] rule. */
+[hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--text); display: flex; flex-direction: column; font-size: 14px; }
 :focus-visible { outline: 3px solid var(--warn); outline-offset: 2px; }

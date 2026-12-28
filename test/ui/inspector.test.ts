@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CarView } from '../../src/core/index.js';
-import { inspectorRows } from '../../src/ui/inspector.js';
+import { inspectorPanel, inspectorRows } from '../../src/ui/inspector.js';
 
 const car: CarView = {
   id: 12, position: { x: 0, y: 0 }, heading: 0, speed: 8, route: 'N-left', connected: true,
@@ -33,5 +33,14 @@ describe('inspector view-model', () => {
   it('says so when the selected car has left', () => {
     expect(inspectorRows({ car: undefined, carId: 9, seers: null })).toEqual([
       { label: 'Car', value: '#9 has left the intersection' }]);
+  });
+});
+
+describe('inspector panel visibility', () => {
+  it('has no rows and is hidden when nothing is selected', () => {
+    expect(inspectorPanel(null)).toEqual({ visible: false, rows: [] });
+    const open = inspectorPanel({ car, carId: 12, seers: null });
+    expect(open.visible).toBe(true);
+    expect(open.rows.length).toBeGreaterThan(0);
   });
 });

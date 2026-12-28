@@ -5,6 +5,11 @@ export interface InspectorRow { label: string; value: string }
 /** `seers`: ids whose sensor currently sees a car, or null when the core does not report it yet. */
 export interface InspectorInput { car: CarView | undefined; carId: number; seers: Set<number> | null }
 
+/** The card is shown only for a selection; with none it has no rows at all, so stale data cannot linger. */
+export function inspectorPanel(input: InspectorInput | null): { visible: boolean; rows: InspectorRow[] } {
+  return input === null ? { visible: false, rows: [] } : { visible: true, rows: inspectorRows(input) };
+}
+
 /** Rows for the inspector card; empty V2V fields (T2 fills them in) show "—". */
 export function inspectorRows({ car, carId, seers }: InspectorInput): InspectorRow[] {
   if (!car) return [{ label: 'Car', value: `#${carId} has left the intersection` }];
