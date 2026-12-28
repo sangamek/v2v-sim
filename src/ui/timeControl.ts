@@ -1,8 +1,7 @@
-import { DT } from '../core/types.js';
-
 export const SPEEDS = [0.25, 0.5, 1, 2, 4] as const;
 export type Speed = typeof SPEEDS[number];
-export const TICKS_PER_SECOND = Math.round(1 / DT);
+/** Core ticks per simulated second (design: 20 Hz, DT = 0.05 s); owned here so the UI uses only the core index. */
+export const TICKS_PER_SECOND = 20;
 export const MAX_STEPS_PER_FRAME = 10;
 /** Frames longer than this (tab was hidden, debugger) are clamped before accumulating. */
 export const MAX_FRAME_SECONDS = 0.25;
