@@ -4,9 +4,8 @@ import { conflictStep } from '../../src/core/conflict.js';
 import { outcomesStep } from '../../src/core/outcomes.js';
 import { makeRoute } from '../../src/core/routes.js';
 import { sees, type Pose } from '../../src/core/sensing.js';
-import type { Bsm } from '../../src/core/types.js';
 import { car } from '../fixtures.js';
-import { advance, config, placed, run, type Entry } from './helpers.js';
+import { advance, broadcast, config, DT, placed, run, type Entry } from './helpers.js';
 
 // Fix round 1 (D18 to D20): yielding is decided by arrival order alone, wrecks are obstacles, and state is cleaned.
 const entry = (approach: 'N' | 'E', connected: boolean): Entry =>
@@ -16,20 +15,6 @@ const LATE_NORTH = [{ s: 52, speed: 8 }, { s: 46.8, speed: 11 }];
 const quiet = (connectedPct: number) => config({ connectedPct, densityPerMin: 2, sensorRangeM: 25 });
 const yielding = (world: World): Record<string, number> => ({ ...world.v2v.yieldingTo });
 
-/** Gives every live connected car one broadcast of its current state, heard by every other connected car. */
-function broadcast(world: World): void {
-  const live = world.cars.filter(c => c.connected && c.wreckUntil === null);
-  const msgs = live.map((c): Bsm => ({
-    sender: c.id, seq: 0, tSent: world.tick, approach: c.approach, route: c.route, s: c.s, speed: c.speed,
-    accel: 0, brakeIntent: 'none',
-  }));
-  for (const msg of msgs) {
-    world.v2v.lastSent[String(msg.sender)] = msg;
-    for (const other of live.filter(c => c.id !== msg.sender)) {
-      (world.v2v.inbox[String(other.id)] ??= {})[String(msg.sender)] = msg;
-    }
-  }
-}
 const firstEntryS = (approach: 'N' | 'E', other: 'N' | 'E'): number => {
   const mine = makeRoute(approach, 'straight'), theirs = makeRoute(other, 'straight');
   return Math.min(...mine.tiles.filter(t => theirs.tiles.includes(t)).map(t => mine.spans[t]![0]));
@@ -65,19 +50,24 @@ describe('G1 / C1 (D18): no feasibility override', () => {
 
 describe('C2 (D19): the tie window includes one tick', () => {
   // East id 1 and north id 2 at 10 m/s; north reaches the first shared tile `delta` seconds before east.
-  const decide = (delta: number): Record<string, number> => {
+  const decide = (delta: number): { gap: number; yields: Record<string, number> } => {
     const world = placed(quiet(100), [entry('E', true), entry('N', true)], [{ s: 40, speed: 10 }, { s: 0, speed: 10 }]);
     const tEast = (firstEntryS('E', 'N') - 40) / 10;
     world.cars[1]!.s = firstEntryS('N', 'E') - 10 * (tEast - delta);
+    const gap = tEast - (firstEntryS('N', 'E') - world.cars[1]!.s) / 10;
     broadcast(world);
     conflictStep(world);
-    return yielding(world);
+    return { gap, yields: yielding(world) };
   };
   it('exactly one tick apart is a tie: the lower id goes, so the earlier higher id yields', () => {
-    expect(decide(0.05)).toEqual({ '2': 1 });
+    // The entry gap is built to be DT to within 1e-12 and not below it, so a bare `< DT` comparison fails too.
+    const { gap, yields } = decide(DT + 5e-13);
+    expect(Math.abs(gap - DT), 'constructed entry gap minus one tick').toBeLessThan(1e-12);
+    expect(gap).toBeGreaterThanOrEqual(DT);
+    expect(yields).toEqual({ '2': 1 });
   });
   it('a hair over one tick is not a tie: the earlier car goes', () => {
-    expect(decide(0.05 + 2e-9)).toEqual({ '1': 2 });
+    expect(decide(DT + 2e-9).yields).toEqual({ '1': 2 });
   });
 });
 

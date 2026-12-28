@@ -1,3 +1,4 @@
+import type { Bsm } from '../../src/core/types.js';
 import {
   cars, createWorld, events, step, tick,
   type CarView, type SimConfig, type SimEvent, type World,
@@ -119,4 +120,19 @@ export function seesTarget(observer: CarView, target: CarView, rangeM: number, b
   return cornersOf(target).some(p =>
     Math.hypot(p.x - from.x, p.y - from.y) <= rangeM && bearingDeg(observer, p) <= FOV_HALF_DEG
     && !(buildingsBlock && BUILDINGS.some(box => crossesBox(from, p, box))));
+}
+
+/** Gives every live connected car one broadcast of its current state, heard by every other connected car. */
+export function broadcast(world: World, ageTicks = 0): void {
+  const live = world.cars.filter(c => c.connected && c.wreckUntil === null);
+  const msgs = live.map((c): Bsm => ({
+    sender: c.id, seq: 0, tSent: world.tick - ageTicks, approach: c.approach, route: c.route, s: c.s, speed: c.speed,
+    accel: 0, brakeIntent: 'none',
+  }));
+  for (const msg of msgs) {
+    world.v2v.lastSent[String(msg.sender)] = msg;
+    for (const other of live.filter(c => c.id !== msg.sender)) {
+      (world.v2v.inbox[String(other.id)] ??= {})[String(msg.sender)] = msg;
+    }
+  }
 }

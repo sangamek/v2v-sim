@@ -28,7 +28,10 @@ const BLIND_CORNER: SpawnEntry[] = [
  * - Seeds are pinned by scanning seeds 1 to 25 with runScenario and taking one that meets `expected`
  *   (scene 2 is scripted, so any seed works).
  * - Scene 5 uses 90% loss (user decision): the V2V layer tolerates 40 to 80% loss (10 Hz messages, extrapolation;
- *   seeds 1 to 25 gave no right-pane collision), and 90% is the lowest level that produced one (seeds 4, 11, 21).
+ *   seeds 1 to 25 gave no right-pane collision), and 90% is the lowest level that produced one. Seed 14 is pinned
+ *   (2 of 25 seeds collide at 90%: 14 and 16). The earlier pin, seed 4, collided because of the flapping rank of
+ *   two creeping cars (fixed by the both-waiting hysteresis), not because of packet loss.
+ * - Scenes 4 to 6 were re-pinned (seeds 4, 14 and 2) when that hysteresis changed traffic; each meets `expected`.
  */
 const radio = { lossPct: 0, latencyMs: 0, sensorRangeM: 25 };
 
@@ -41,13 +44,13 @@ export const TOUR: Scenario[] = [
   { id: 'tour-3-turn-on-v2v', version: 1, seed: 13, durationS: 60,
     config: { connectedPct: 100, densityPerMin: 20, ...radio },
     expected: { left: { collisionsMin: 1 }, right: { collisionsMax: 0 } } },
-  { id: 'tour-4-mixed-fleet', version: 1, seed: 7, durationS: 120,
+  { id: 'tour-4-mixed-fleet', version: 1, seed: 4, durationS: 120,
     config: { connectedPct: 50, densityPerMin: 20, ...radio },
     expected: { rightFewerCollisionsThanLeft: true } },
-  { id: 'tour-5-packet-loss', version: 1, seed: 4, durationS: 120,
+  { id: 'tour-5-packet-loss', version: 1, seed: 14, durationS: 120,
     config: { connectedPct: 100, densityPerMin: 20, ...radio, lossPct: 90 },
     expected: { right: { collisionsMin: 1 } } },
-  { id: 'tour-6-latency', version: 1, seed: 5, durationS: 120,
+  { id: 'tour-6-latency', version: 1, seed: 2, durationS: 120,
     config: { connectedPct: 100, densityPerMin: 20, ...radio, latencyMs: 800 },
     expected: { right: { collisionsMin: 1 } } },
   { id: 'tour-7-your-turn', version: 1, seed: 7, durationS: 120, expected: {},

@@ -20,6 +20,15 @@ const STOP_BUFFER_M = 0.2;
  * arrival times can make four cars waiting at four stop lines each yield to the next one forever.
  */
 const WAITING_SPEED = 1;
+/**
+ * Enter and exit speeds of the waiting regime (m/s). A pair enters it when both cars are below WAITING_SPEED (1.0:
+ * walking pace, where the entry-time estimate is dominated by its 0.5 m/s floor and says little). A pair that was
+ * yielding on the previous tick leaves it only when either car reaches 2.0: by then a car moving off from a stop
+ * has an entry estimate good enough to agree with the id order. With a single threshold a car creeping across 1 m/s
+ * flipped the rank against the car it had just beaten, and both went. Tuning: 1.2 to 1.4 still collided in the
+ * four-car case; 2.5 and above raised collisions at 90% loss; 2.0 passed everything.
+ */
+const WAITING_EXIT_SPEED = 2;
 
 /** What one car believes about another (or itself): position along its route and speed at "now". */
 interface Est {
@@ -85,14 +94,13 @@ function sharedTiles(a: Route, b: Route): number[] {
   return shared;
 }
 /** Fastest speed from which `x` still arrives after `other` has left every conflicting tile, plus the margin. */
-function arrivalCap(x: Est, other: Est, tiles: number[]): { cap: number; dist: number } {
-  let best = { cap: Infinity, dist: 0 };
+function arrivalCap(x: Est, other: Est, tiles: number[]): number {
+  let best = Infinity;
   for (const tile of tiles) {
     const mine = x.route.spans[tile], theirs = occupancy(other, tile), ours = occupancy(x, tile);
     if (!mine || !theirs || !ours || x.s >= mine[0]) continue;
     if (!(ours[0] < theirs[1] + MARGIN_S && theirs[0] < ours[1] + MARGIN_S)) continue;
-    const dist = Math.max(0, mine[0] - x.s - STOP_BUFFER_M), cap = dist / (theirs[1] + MARGIN_S);
-    if (cap < best.cap) best = { cap, dist };
+    best = Math.min(best, Math.max(0, mine[0] - x.s - STOP_BUFFER_M) / (theirs[1] + MARGIN_S));
   }
   return best;
 }
@@ -122,15 +130,22 @@ function knowledge(world: World, car: Car, byId: Map<number, Car>): Est[] {
 }
 const entryOf = (e: Est, shared: number[]): number =>
   Math.min(...shared.map(t => occupancy(e, t)?.[0] ?? Infinity)) + (e.stale ? STALE_WIDEN_S : 0);
-const bothWaiting = (a: Est, b: Est): boolean => a.speed < WAITING_SPEED && b.speed < WAITING_SPEED;
+/** Both cars are waiting: below the enter speed, or below the wider exit speed while the pair was yielding. */
+const bothWaiting = (a: Est, b: Est, yielding: boolean): boolean => {
+  const limit = yielding ? WAITING_EXIT_SPEED : WAITING_SPEED;
+  return a.speed < limit && b.speed < limit;
+};
 /**
- * True if `self` must give way to `other`: the earlier entry to the first shared tile goes, and arrivals within
- * one tick (inclusive) are a tie that the lower id wins. How hard the yielder must brake never changes who yields.
+ * True if `self` must give way to `other` (D18 to D22). A wreck always wins: nothing gives a live car priority
+ * over one. Waiting cars rank by id (`yielding`: one of the pair gave way to the other on the previous tick). Otherwise
+ * priority is recomputed every tick: the earlier entry to the first shared tile goes, and arrivals within one tick
+ * (inclusive) are a tie that the lower id wins. How hard the yielder must brake never changes who yields.
  */
-function mustYield(self: Est, other: Est, shared: number[]): boolean {
+function mustYield(self: Est, other: Est, shared: number[], yielding: boolean): boolean {
+  if (other.wreck) return true;
+  if (bothWaiting(self, other, yielding)) return self.id > other.id;
   const diff = entryOf(self, shared) - entryOf(other, shared);
-  return bothWaiting(self, other) || Math.abs(diff) <= DT + 1e-9 || Number.isNaN(diff)
-    ? self.id > other.id : diff > 0;
+  return Math.abs(diff) <= DT + 1e-9 || Number.isNaN(diff) ? self.id > other.id : diff > 0;
 }
 /** One `yield` event per episode: not again for the same car pair within a second of it last giving way. */
 function announceYield(world: World, carId: number, target: number): void {
@@ -143,6 +158,7 @@ function announceYield(world: World, carId: number, target: number): void {
 /** Decides for every live car whether to give way. Returns the speed cap of each car that must. */
 export function conflictStep(world: World): Map<number, number> {
   const caps = new Map<number, number>(), byId = new Map(world.cars.map(car => [car.id, car]));
+  const priorYield = { ...world.v2v.yieldingTo }; // last tick's decisions, whatever order the cars are visited in
   for (const car of world.cars) {
     if (car.wreckUntil !== null) continue;
     const key = String(car.id), previous = new Set(world.v2v.conflicts[key] ?? []);
@@ -163,9 +179,10 @@ export function conflictStep(world: World): Map<number, number> {
           tiles: [...shared].sort((x, y) => x - y),
         });
       }
-      if (!mustYield(self, other, shared)) continue;
-      const plan = arrivalCap(own, other, shared);
-      if (plan.cap < cap) { cap = plan.cap; target = other.id; }
+      const linked = priorYield[key] === other.id || priorYield[String(other.id)] === car.id;
+      if (!mustYield(self, other, shared, linked)) continue;
+      const limit = arrivalCap(own, other, shared);
+      if (limit < cap) { cap = limit; target = other.id; }
     }
     world.v2v.conflicts[key] = conflicting;
     if (target === null) {
