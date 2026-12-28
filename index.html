@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>V2V intersection simulator</title>
+  <link rel="stylesheet" href="/src/ui/style.css">
+</head>
+<body>
+  <a class="skip" href="#panes">Skip to simulation</a>
+  <header class="topbar">
+    <h1>V2V intersection simulator</h1>
+    <span class="tour-wrap" title="Coming soon">
+      <button id="tour" type="button" disabled aria-describedby="tour-note">Start tour</button>
+      <span id="tour-note" class="sr-only">Coming soon</span>
+    </span>
+    <label class="scenario">Scenario
+      <select id="scenario" aria-label="Scenario"><option value="free-play">Free play</option></select>
+    </label>
+    <a id="results-link" class="results" href="#results">Results</a>
+  </header>
+  <main class="layout">
+    <section id="panes" class="panes" aria-label="Side-by-side simulation panes">
+      <section class="pane" aria-labelledby="title-without">
+        <h2 id="title-without">Without V2V</h2>
+        <p class="counters" id="counters-without"></p>
+        <div class="canvas-wrap"><canvas id="canvas-without"
+          aria-label="Without V2V: top-down intersection. Click a car to inspect it."></canvas></div>
+      </section>
+      <section class="pane" aria-labelledby="title-with">
+        <h2 id="title-with">With V2V</h2>
+        <p class="counters" id="counters-with"></p>
+        <div class="canvas-wrap"><canvas id="canvas-with"
+          aria-label="With V2V: top-down intersection. Click a car to inspect it."></canvas></div>
+      </section>
+    </section>
+    <aside class="side" aria-label="Controls and readouts">
+      <section class="card"><h2>Settings</h2>
+        <div id="sliders"></div>
+        <p id="hint" class="hint" aria-live="off"></p>
+        <p class="seed">Seed: <strong id="seed"></strong> (shared by both panes)</p>
+      </section>
+      <section class="card"><h2>Last 60 s</h2>
+        <p class="legend"><span class="key without"></span>Without V2V <span class="key with"></span>With V2V</p>
+        <div id="sparks"></div>
+      </section>
+      <section class="card" id="inspector" aria-live="off"><h2>Inspector</h2>
+        <p class="hint" id="inspector-empty">Click a car in either pane.</p>
+        <dl id="inspector-rows" hidden></dl>
+        <button type="button" id="inspector-close" hidden>Close</button>
+      </section>
+    </aside>
+  </main>
+  <nav class="bottombar" aria-label="Time controls">
+    <button id="play" type="button" aria-keyshortcuts="Space">Pause</button>
+    <div id="speeds" role="group" aria-label="Speed"></div>
+    <button id="step" type="button" aria-keyshortcuts="ArrowRight">Step</button>
+    <button id="reset" type="button" aria-keyshortcuts="R">Reset to seed</button>
+    <span class="clock">Sim time <strong id="clock">0:00</strong></span>
+    <span class="keys">Keys: Space play/pause · 1–5 speed · → step · R reset</span>
+  </nav>
+  <div id="live" class="sr-only" role="status" aria-live="polite"></div>
+  <footer>Simulation of a simplified model. Not a safety claim about real vehicles.</footer>
+  <script type="module" src="/src/ui/main.ts"></script>
+</body>
+</html>

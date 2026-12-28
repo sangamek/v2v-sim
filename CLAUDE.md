@@ -6,7 +6,8 @@ v2v-sim is a browser simulation for studying vehicle-to-vehicle messaging at a s
 
 - TypeScript, Vite and Vitest; simulation core uses no DOM or wall-clock APIs.
 - `npm test -- --maxWorkers=2`
-- `npm run typecheck`
+- `npm run typecheck` (core without the DOM lib, then `src/ui` with it)
+- `npm run dev` (Vite, browser view) and `npm run build` (UI typecheck + `vite build`)
 
 Keep source files at or below 400 lines. Every behavior change needs a focused test. Keep `src/core/**` deterministic and free of `window`, `document`, `Math.random`, `Date`, `performance` and DOM types.
 
