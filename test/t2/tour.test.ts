@@ -50,7 +50,7 @@ describe('A13 tour data', () => {
     expect(scene(3).durationS).toBe(60);
     expect(c(4).connectedPct).toBe(50);
     expect(scene(4).durationS).toBe(120);
-    expect(c(5)).toMatchObject({ connectedPct: 100, lossPct: 40 });
+    expect(c(5)).toMatchObject({ connectedPct: 100, lossPct: 90 });
     expect(c(6)).toMatchObject({ connectedPct: 100, latencyMs: 800 });
   });
   it('keeps every config inside the SimConfig bounds', () => {

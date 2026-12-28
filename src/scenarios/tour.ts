@@ -25,28 +25,31 @@ const BLIND_CORNER: SpawnEntry[] = [
  * - Scenes 3 to 6 keep loss and latency at 0 except for the one setting the scene is about.
  * - Scene 1 is light traffic (6/min) for 60 s. Scene 7 is free play: 12/min, 50% connected, 120 s.
  * - Scenes 4 to 6 run 120 s, the length the experiment uses. Scene 2 runs 15 s: both cars cross by about 6 s.
- * - Every seed is null; the T2 coder pins them (scenes 2 to 6 must meet their `expected`).
+ * - Seeds are pinned by scanning seeds 1 to 25 with runScenario and taking one that meets `expected`
+ *   (scene 2 is scripted, so any seed works).
+ * - Scene 5 uses 90% loss (user decision): the V2V layer tolerates 40 to 80% loss (10 Hz messages, extrapolation;
+ *   seeds 1 to 25 gave no right-pane collision), and 90% is the lowest level that produced one (seeds 4, 11, 21).
  */
 const radio = { lossPct: 0, latencyMs: 0, sensorRangeM: 25 };
 
 export const TOUR: Scenario[] = [
-  { id: 'tour-1-meet', version: 1, seed: null, durationS: 60, expected: {},
+  { id: 'tour-1-meet', version: 1, seed: 1, durationS: 60, expected: {},
     config: { connectedPct: 60, densityPerMin: 6, ...radio } },
-  { id: 'tour-2-blind-corner', version: 1, seed: null, durationS: 15, spawnSchedule: BLIND_CORNER,
+  { id: 'tour-2-blind-corner', version: 1, seed: 1, durationS: 15, spawnSchedule: BLIND_CORNER,
     config: { connectedPct: 100, densityPerMin: 2, ...radio },
     expected: { left: { collisionsMin: 1 }, right: { collisionsMax: 0, yieldEventsMin: 1 } } },
-  { id: 'tour-3-turn-on-v2v', version: 1, seed: null, durationS: 60,
+  { id: 'tour-3-turn-on-v2v', version: 1, seed: 13, durationS: 60,
     config: { connectedPct: 100, densityPerMin: 20, ...radio },
     expected: { left: { collisionsMin: 1 }, right: { collisionsMax: 0 } } },
-  { id: 'tour-4-mixed-fleet', version: 1, seed: null, durationS: 120,
+  { id: 'tour-4-mixed-fleet', version: 1, seed: 7, durationS: 120,
     config: { connectedPct: 50, densityPerMin: 20, ...radio },
     expected: { rightFewerCollisionsThanLeft: true } },
-  { id: 'tour-5-packet-loss', version: 1, seed: null, durationS: 120,
-    config: { connectedPct: 100, densityPerMin: 20, ...radio, lossPct: 40 },
+  { id: 'tour-5-packet-loss', version: 1, seed: 4, durationS: 120,
+    config: { connectedPct: 100, densityPerMin: 20, ...radio, lossPct: 90 },
     expected: { right: { collisionsMin: 1 } } },
-  { id: 'tour-6-latency', version: 1, seed: null, durationS: 120,
+  { id: 'tour-6-latency', version: 1, seed: 5, durationS: 120,
     config: { connectedPct: 100, densityPerMin: 20, ...radio, latencyMs: 800 },
     expected: { right: { collisionsMin: 1 } } },
-  { id: 'tour-7-your-turn', version: 1, seed: null, durationS: 120, expected: {},
+  { id: 'tour-7-your-turn', version: 1, seed: 7, durationS: 120, expected: {},
     config: { connectedPct: 50, densityPerMin: 12, ...radio } },
 ];

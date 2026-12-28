@@ -5,10 +5,16 @@ export function addEvent(world: World, event: SimEvent): void {
   world.events.push(event);
   pruneEvents(world);
 }
+/** Events are appended in tick order, so the expired ones form a prefix that is removed in one splice. */
 export function pruneEvents(world: World): void {
   const cutoff = world.tick - EVENT_RETENTION_TICKS;
-  while (world.events.length && world.events[0]!.tick < cutoff) world.events.shift();
+  if (!world.events.length || world.events[0]!.tick >= cutoff) return;
+  let expired = 0;
+  while (expired < world.events.length && world.events[expired]!.tick < cutoff) expired++;
+  world.events.splice(0, expired);
 }
 export function eventsSince(world: World, sinceTick: number): SimEvent[] {
-  return world.events.filter(event => event.tick >= sinceTick).map(event => structuredClone(event));
+  let start = world.events.length;
+  while (start > 0 && world.events[start - 1]!.tick >= sinceTick) start--;
+  return world.events.slice(start).map(event => structuredClone(event));
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { counters } from '../../src/core/index.js';
-import { ages, config, connectedById, ofType, run, type Entry } from './helpers.js';
+import { ages, config, connectedById, maxOf, ofType, run, type Entry } from './helpers.js';
 
 // A6 loss, A7 range and A8 staleness (design section 7).
 const lossKey = (e: { sender: number; messageSeq: number; receiver: number }) =>
@@ -74,25 +74,25 @@ describe('A8 staleness', () => {
   it('at 0% loss and 0 ms latency no age exceeds 0.1 s', () => {
     const a = ages(traffic({}).frames);
     expect(a.length, 'age samples').toBeGreaterThan(500);
-    expect(Math.max(...a)).toBeLessThanOrEqual(0.1 + 1e-9);
+    expect(maxOf(a)).toBeLessThanOrEqual(0.1 + 1e-9);
   });
   it('at 0% loss and 100 ms latency ages stay at or below 0.2 s and reach at least 0.1 s', () => {
     const a = ages(traffic({ latencyMs: 100 }).frames);
     expect(a.length, 'age samples').toBeGreaterThan(500);
-    expect(Math.max(...a)).toBeLessThanOrEqual(0.2 + 1e-9);
-    expect(Math.max(...a)).toBeGreaterThanOrEqual(0.1 - 1e-9);
+    expect(maxOf(a)).toBeLessThanOrEqual(0.2 + 1e-9);
+    expect(maxOf(a)).toBeGreaterThanOrEqual(0.1 - 1e-9);
   });
   it('at 60% loss some age goes above 0.5 s and none above 1.0 s', () => {
     const a = ages(traffic({ lossPct: 60 }).frames);
     expect(a.length, 'age samples').toBeGreaterThan(200);
-    expect(Math.max(...a)).toBeGreaterThan(0.5);
-    expect(Math.max(...a)).toBeLessThanOrEqual(1.0 + 1e-9);
+    expect(maxOf(a)).toBeGreaterThan(0.5);
+    expect(maxOf(a)).toBeLessThanOrEqual(1.0 + 1e-9);
   });
   it('at 90% loss messages survive up to 1.0 s (age above 0.9 s) and are never kept longer', () => {
     const a = ages(traffic({ lossPct: 90 }).frames);
     expect(a.length, 'age samples').toBeGreaterThan(50);
-    expect(Math.max(...a)).toBeGreaterThan(0.9);
-    expect(Math.max(...a)).toBeLessThanOrEqual(1.0 + 1e-9);
+    expect(maxOf(a)).toBeGreaterThan(0.9);
+    expect(maxOf(a)).toBeLessThanOrEqual(1.0 + 1e-9);
   });
   it('at 100% loss no car knows any sender', () => {
     const result = traffic({ lossPct: 100 });

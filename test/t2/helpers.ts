@@ -34,6 +34,8 @@ export function run(conf: SimConfig, seed: number, ticks: number, withFrames = t
 export function ages(frames: CarView[][]): number[] {
   return frames.flatMap(frame => frame.flatMap(car => Object.values(car.msgAgeBySender)));
 }
+/** Largest value of a long list (`Math.max(...list)` overflows the call stack on very large lists). */
+export const maxOf = (list: number[]): number => list.reduce((m, v) => Math.max(m, v), -Infinity);
 export const connectedById = (frames: CarView[][]): Map<number, boolean> => {
   const map = new Map<number, boolean>();
   for (const frame of frames) for (const car of frame) map.set(car.id, car.connected);
