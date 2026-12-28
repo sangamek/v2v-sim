@@ -209,10 +209,11 @@ describe('5 traffic', () => {
       }
       for (const event of recent) if (event.type === 'collision'
         && approachById.get(event.carA) === approachById.get(event.carB)) {
-        const a = w.cars.find(c => c.id === event.carA)!, b = w.cars.find(c => c.id === event.carB)!;
+        const a = prior.get(event.carA)!, b = prior.get(event.carB)!;
         const leader = a.s >= b.s ? a : b, follower = leader === a ? b : a;
-        const stillBlocks = follower.s < makeRoute(follower.approach, follower.route).entryEndS
-          && leader.s - 2.25 < makeRoute(leader.approach, leader.route).entryEndS;
+        const followerOnApproach = follower.s < makeRoute(follower.approach, follower.route).entryEndS;
+        const leaderInScope = leader.s < makeRoute(leader.approach, leader.route).outboundStartS;
+        const stillBlocks = followerOnApproach && leaderInScope;
         const detail = { tick: tick(w), a: { id: a.id, s: a.s, prior: prior.get(a.id) },
           b: { id: b.id, s: b.s, prior: prior.get(b.id) } };
         expect(stillBlocks, JSON.stringify(detail)).toBe(false);

@@ -4,6 +4,7 @@ import type { Car, World } from './types.js';
 
 export interface Rect { x: number; y: number; heading: number; length: number; width: number }
 export function overlaps(a: Rect, b: Rect): boolean {
+  // SAT treats touching edges as non-overlap; only a positive interval intersection collides.
   for (const axis of [...axes(a), ...axes(b)]) {
     const [amin, amax] = project(a, axis), [bmin, bmax] = project(b, axis);
     if (amax <= bmin || bmax <= amin) return false;
@@ -21,6 +22,9 @@ export function footprintDistance(a: Rect, b: Rect): number {
   }
   return best;
 }
+// Footprints fit in a circle of radius hypot(2.25, 0.9) = 2.43 m, so centres more than 2 * 2.43 + 1 m apart
+// can neither overlap nor be within the 1 m near-miss distance.
+const BROAD_PHASE_M = 6;
 export function expireWrecks(world: World): void {
   const expired = world.cars.filter(car => car.wreckUntil !== null && world.tick >= car.wreckUntil);
   for (const car of expired) {
@@ -46,7 +50,8 @@ export function outcomesStep(world: World): void {
   for (let i = 0; i < world.cars.length; i++) for (let j = i + 1; j < world.cars.length; j++) {
     const a = world.cars[i]!, b = world.cars[j]!;
     const key = `${Math.min(a.id, b.id)}:${Math.max(a.id, b.id)}`;
-    const ra = rectFor(a), rb = rectFor(b), collision = overlaps(ra, rb), close = footprintDistance(ra, rb) < 1;
+    const ra = rectFor(a), rb = rectFor(b), apart = Math.hypot(ra.x - rb.x, ra.y - rb.y) > BROAD_PHASE_M;
+    const collision = !apart && overlaps(ra, rb), close = !apart && footprintDistance(ra, rb) < 1;
     if (collision) {
       collided.add(key);
       if (liveAtStart.has(a.id) || liveAtStart.has(b.id)) collide(world, a, b);
@@ -69,6 +74,7 @@ function collide(world: World, a: Car, b: Car): void {
     : a.connected || b.connected ? 'connectedUnconnected' : 'unconnectedUnconnected';
   world.collisionCounts[kind]++; world.collisionCounts.total++;
   addEvent(world, { type: 'collision', tick: world.tick, carA: a.id, carB: b.id, kind });
+  // Wrecks last 40 ticks, which is 2 seconds at 20 ticks per second.
   for (const car of [a, b]) if (car.wreckUntil === null) { car.speed = 0; car.wreckUntil = world.tick + 40; }
 }
 function rectFor(car: Car): Rect {

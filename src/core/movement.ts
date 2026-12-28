@@ -6,8 +6,10 @@ import { APPROACHES, DT, type Car, type RouteKind, type World } from './types.js
 export function movementStep(world: World): void {
   enqueueArrivals(world);
   spawnReady(world);
-  const order = [...world.cars].sort((a, b) => a.id - b.id);
-  for (const car of order) if (world.cars.includes(car)) moveCar(world, car);
+  // Every car decides from the same pre-tick state, so id order never gives anyone extra room.
+  const moves = world.cars.filter(car => car.wreckUntil === null)
+    .sort((a, b) => a.id - b.id).map(car => ({ car, speed: nextSpeed(world, car) }));
+  for (const { car, speed } of moves) moveCar(world, car, speed);
 }
 export function arrivalDelayTicks(
   seed: number, approachIndex: number, sequence: number, densityPerMin: number,
@@ -31,6 +33,7 @@ function enqueueArrivals(world: World): void {
       world.backlog.push({ tick: world.tick, approach: APPROACHES[i]!,
         route: pickRoute(random(world.seed, 'route', i, seq)),
         connected: random(world.seed, 'connect', i, seq) < world.config.connectedPct / 100,
+        // Free-flow delay is measured from the world edge at the 11 m/s cruise speed.
         speed: 11 });
       // Accumulate continuous intervals, then spawn on the first integer tick at or after the sum.
       world.nextArrival[i] = world.nextArrival[i]!
@@ -53,18 +56,29 @@ function spawnReady(world: World): void {
     addEvent(world, { type: 'spawn', tick: world.tick, carId: car.id, approach: car.approach, route: car.route });
   }
 }
-function moveCar(world: World, car: Car): void {
-  if (car.wreckUntil !== null) return;
+function nextSpeed(world: World, car: Car): number {
   const route = makeRoute(car.approach, car.route);
-  const ahead = world.cars.filter(other => other !== car && sameLeg(car, other))
-    .map(other => ({ other, gap: laneGap(car, other) }))
-    .filter(item => item.gap > 0).sort((a, b) => a.gap - b.gap)[0];
   const ownLimit = speedLimit(route, car.s, car.speed);
-  const target = ahead && ahead.gap <= 6.5 + car.speed + 8
-    ? followingTargetSpeed(ahead.gap, car.speed, ahead.other.speed, ownLimit) : ownLimit;
-  const oldSpeed = car.speed;
-  car.speed = advanceSpeed(car.speed, target, ahead?.gap, ahead?.other.speed);
-  car.braking = car.speed < oldSpeed;
+  const free = advanceSpeed(car.speed, ownLimit);
+  const ahead = nearestLeader(world, car);
+  if (!ahead || ahead.gap > 6.5 + car.speed + 8) return free;
+  const target = followingTargetSpeed(ahead.gap, car.speed, ahead.speed, ownLimit);
+  // Following may brake as hard as 7 m/s² (D8); anything beyond that is a real collision.
+  return Math.min(free, Math.max(target, car.speed - 7 * DT));
+}
+function nearestLeader(world: World, car: Car): { gap: number; speed: number } | undefined {
+  let best: { gap: number; speed: number } | undefined;
+  for (const other of world.cars) {
+    if (other === car || !sameLeg(car, other)) continue;
+    const gap = laneGap(car, other);
+    if (gap > 0 && (!best || gap < best.gap)) best = { gap, speed: other.speed };
+  }
+  return best;
+}
+function moveCar(world: World, car: Car, speed: number): void {
+  const route = makeRoute(car.approach, car.route);
+  car.braking = speed < car.speed;
+  car.speed = speed;
   car.s += car.speed * DT;
   if (car.s >= route.length) {
     world.cars = world.cars.filter(c => c.id !== car.id);
@@ -77,7 +91,7 @@ export function sameLeg(follower: Car, leader: Car): boolean {
   const a = makeRoute(follower.approach, follower.route);
   const b = makeRoute(leader.approach, leader.route);
   const followsApproach = follower.approach === leader.approach && follower.s < a.entryEndS
-    && leader.s - 2.25 < b.entryEndS;
+    && leader.s < b.outboundStartS;
   const followsOutbound = follower.s >= a.entryEndS
     && exitApproach(follower.approach, follower.route) === exitApproach(leader.approach, leader.route)
     && leader.s >= b.outboundStartS;
@@ -117,7 +131,11 @@ export function advanceSpeed(speed: number, target: number, gap = Infinity, lead
 export function followingTargetSpeed(
   gap: number, followerSpeed: number, leaderSpeed: number, cruise: number,
 ): number {
-  const room = gap - 6.5 - followerSpeed + (leaderSpeed - followerSpeed) * DT;
-  const safeSpeed = followerSpeed + room / (1 + DT);
-  return Math.max(0, Math.min(cruise, safeSpeed, followerSpeed + 2.5 * DT));
+  const clearance = Math.max(0, gap - 6.5);
+  const stopAtStandstill = Math.sqrt(leaderSpeed ** 2 + 14 * clearance);
+  const headway = (gap - 6.5 + leaderSpeed * DT) / (1 + DT);
+  // An opening gap is never a reason to brake.
+  const restoreHeadway = leaderSpeed > followerSpeed ? Math.max(headway, followerSpeed) : headway;
+  return Math.max(0, Math.min(cruise, stopAtStandstill, restoreHeadway,
+    followerSpeed + 2.5 * DT));
 }

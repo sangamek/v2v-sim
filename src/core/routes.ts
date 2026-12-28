@@ -27,7 +27,7 @@ export function makeRoute(approach: Approach, kind: RouteKind): Route {
 }
 function buildRoute(approach: Approach, kind: RouteKind): Route {
   const start = edgePoint(approach, 0, true), end = edgePoint(exitApproach(approach, kind), 0, false);
-  const entryEndS = kind === 'straight' ? 60 - BOX_HALF : 60 - BOX_HALF;
+  const entryEndS = 60 - BOX_HALF;
   const radius = kind === 'straight' ? null : kind === 'right' ? 1.75 : 5.25;
   let center: Point | null = null, arcStartAngle: number | null = null, arcSweep = 0;
   let a0 = start, b = end;
@@ -65,7 +65,7 @@ export function routePose(route: Route, s: number): RoutePose {
       x: route.center!.x + route.radius * Math.cos(angle),
       y: route.center!.y + route.radius * Math.sin(angle),
     };
-    return { position, heading: angle + Math.sign(route.arcSweep) * Math.PI / 2 };
+    return { position, heading: normalizeHeading(angle + Math.sign(route.arcSweep) * Math.PI / 2) };
   }
   return linePose(route.points[2]!, route.points[3]!, at - route.outboundStartS);
 }
@@ -73,23 +73,28 @@ function linePose(a: Point, b: Point, distanceAlong: number): RoutePose {
   const length = distance(a, b), f = length ? Math.max(0, Math.min(1, distanceAlong / length)) : 0;
   return {
     position: { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f },
-    heading: Math.atan2(b.y - a.y, b.x - a.x),
+    heading: normalizeHeading(Math.atan2(b.y - a.y, b.x - a.x)),
   };
 }
+function normalizeHeading(heading: number): number {
+  while (heading <= -Math.PI) heading += 2 * Math.PI;
+  while (heading > Math.PI) heading -= 2 * Math.PI;
+  return heading;
+}
 function crossedTiles(route: Route): number[] {
-  const found = new Set<number>();
+  const firstSeen = new Map<number, number>();
   const step = 0.01;
   for (let s = 0; s <= route.length; s += step) {
     const pose = routePose(route, s);
-    for (let tile = 0; tile < 16; tile++) if (footprintHitsTile(pose, tile)) found.add(tile);
+    for (let tile = 0; tile < 16; tile++) {
+      if (footprintHitsTile(pose, tile) && !firstSeen.has(tile)) firstSeen.set(tile, s);
+    }
   }
   const end = routePose(route, route.length);
-  for (let tile = 0; tile < 16; tile++) if (footprintHitsTile(end, tile)) found.add(tile);
-  return [...found].sort((a, b) => firstOccupation(route, a) - firstOccupation(route, b) || a - b);
-}
-function firstOccupation(route: Route, tile: number): number {
-  for (let s = 0; s <= route.length; s += 0.01) if (footprintHitsTile(routePose(route, s), tile)) return s;
-  return route.length;
+  for (let tile = 0; tile < 16; tile++) {
+    if (footprintHitsTile(end, tile) && !firstSeen.has(tile)) firstSeen.set(tile, route.length);
+  }
+  return [...firstSeen.keys()].sort((a, b) => firstSeen.get(a)! - firstSeen.get(b)! || a - b);
 }
 function footprintHitsTile(pose: RoutePose, tile: number): boolean {
   const x = -BOX_HALF + (tile % 4 + 0.5) * TILE_SIZE;
