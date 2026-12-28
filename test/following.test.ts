@@ -3,7 +3,7 @@ import { counters, createWorld, step } from '../src/core/index.js';
 import { followingTargetSpeed, movementStep, sameLeg } from '../src/core/movement.js';
 import { exitApproach, makeRoute } from '../src/core/routes.js';
 import { outcomesStep } from '../src/core/outcomes.js';
-import { runDense } from './dense.js';
+import { runDense, watchPair } from './dense.js';
 import { car, config } from './fixtures.js';
 
 describe('car following (D8, D11, D12)', () => {
@@ -15,12 +15,14 @@ describe('car following (D8, D11, D12)', () => {
     expect(sameLeg(car(3, 58, 'E', 'right', 4), car(4, 70, 'S', 'straight', 11))).toBe(true);
   });
 
-  it('H1/F7/T5 density 30, seeds 1-8: no approach rear-end, D8 limits and D10 outbound scope hold', () => {
+  it('H1/F7/T5/C1 density 30, seeds 1-8: no rear-end, no hidden same-route leader, D8/D12/D15 hold', () => {
     for (let seed = 1; seed <= 8; seed++) {
       const stats = runDense(seed), arrivals = stats.world.spawnIndex.reduce((sum, value) => sum + value, 0);
       const detail = `seed ${seed}: spawned ${counters(stats.world).spawned}/${arrivals}`;
       expect(stats.approachRearEnds, detail).toEqual([]);
       expect(stats.outboundViolations, detail).toEqual([]);
+      expect(stats.invisibleSameRoute, detail).toBe(0);
+      expect(stats.disallowed, detail).toEqual([]);
       expect(stats.maxDrop, detail).toBeLessThanOrEqual(7 * 0.05 + 1e-9);
       expect(stats.maxRise, detail).toBeLessThanOrEqual(2.5 * 0.05 + 1e-9);
       expect(stats.maxOnApproach, detail).toBeGreaterThanOrEqual(4);
@@ -56,17 +58,45 @@ describe('car following (D8, D11, D12)', () => {
     expect(58.85 - follower.s).toBeGreaterThanOrEqual(6.5);
   });
 
-  it('F8/M2 two N-right cars keep a 6.5 m centre gap through the leader turn braking', () => {
+  it('F8/M2/C4 two N-right cars keep 6.5 m and the D12/D15 headway predicate through the leader turn', () => {
     const world = createWorld(config({ spawnSchedule: [] }), 1);
     world.cars = [car(1, 15, 'N', 'right', 11), car(2, -2.5, 'N', 'right', 11)];
-    let minimumGap = Infinity;
-    for (let tick = 0; tick < 150; tick++) {
-      step(world);
-      expect(world.collisionCounts.total).toBe(0);
-      const leader = world.cars.find(item => item.id === 1), follower = world.cars.find(item => item.id === 2);
-      if (leader && follower) minimumGap = Math.min(minimumGap, leader.s - follower.s);
-    }
-    expect(minimumGap).toBeGreaterThanOrEqual(6.5);
+    const watch = watchPair(world, 2, 1, 150);
+    expect(world.collisionCounts.total).toBe(0);
+    expect(watch.minGap).toBeGreaterThanOrEqual(6.5);
+    expect(watch.disallowed).toEqual([]);
+    expect(watch.unslowed).toEqual([]);
+  });
+
+  it('C4 an 11 m/s N-straight car approaching a wreck at s = 40 obeys the D12/D15 predicate and stops', () => {
+    const world = createWorld(config({ spawnSchedule: [] }), 1);
+    world.cars = [car(2, 0, 'N', 'straight', 11), { ...car(1, 40, 'N', 'straight'), wreckUntil: 500 }];
+    const watch = watchPair(world, 2, 1, 150);
+    expect(world.collisionCounts.total).toBe(0);
+    expect(watch.minGap).toBeGreaterThanOrEqual(6.5);
+    expect(watch.disallowed).toEqual([]);
+    expect(watch.unslowed).toEqual([]);
+  });
+
+  it('C1 a follower sees a same-route wreck just past the box exit and keeps a 6.5 m gap', () => {
+    const exitStart = makeRoute('N', 'straight').outboundStartS;
+    const world = createWorld(config({ spawnSchedule: [] }), 1);
+    world.cars = [{ ...car(1, exitStart + 0.1, 'N', 'straight'), wreckUntil: 500 },
+      car(2, exitStart + 0.1 - 17.5, 'N', 'straight', 11)];
+    const watch = watchPair(world, 2, 1, 120);
+    expect(world.collisionCounts.total).toBe(0);
+    expect(watch.minGap).toBeGreaterThanOrEqual(6.5);
+    expect(watch.disallowed).toEqual([]);
+  });
+
+  it('C2 a 10.9 m/s follower 7.8 m behind a slightly faster leader restores its gap within 60 ticks', () => {
+    const world = createWorld(config({ spawnSchedule: [] }), 1);
+    world.cars = [car(1, 20, 'N', 'straight', 11), car(2, 12.2, 'N', 'straight', 10.9)];
+    const watch = watchPair(world, 2, 1, 60);
+    const leader = world.cars.find(item => item.id === 1)!, follower = world.cars.find(item => item.id === 2)!;
+    expect(leader.s - follower.s - 6.5 - follower.speed).toBeGreaterThanOrEqual(-1);
+    expect(watch.maxDrop).toBeLessThanOrEqual(4 * 0.05 + 1e-9);
+    expect(watch.disallowed).toEqual([]);
   });
 
   it('M3 brakes an S-straight car inside the box behind an E-right car that has merged ahead of it', () => {

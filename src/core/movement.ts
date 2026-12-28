@@ -63,8 +63,9 @@ function nextSpeed(world: World, car: Car): number {
   const ahead = nearestLeader(world, car);
   if (!ahead || ahead.gap > 6.5 + car.speed + 8) return free;
   const target = followingTargetSpeed(ahead.gap, car.speed, ahead.speed, ownLimit);
-  // Following may brake as hard as 7 m/s² (D8); anything beyond that is a real collision.
-  return Math.min(free, Math.max(target, car.speed - 7 * DT));
+  // Following brakes at up to 7 m/s² (D8), but only 4 m/s² toward headway behind a faster leader (D15).
+  // Anything beyond the limit is a real collision.
+  return Math.min(free, Math.max(target, car.speed - followBrakeLimit(ahead.gap, car.speed, ahead.speed) * DT));
 }
 function nearestLeader(world: World, car: Car): { gap: number; speed: number } | undefined {
   let best: { gap: number; speed: number } | undefined;
@@ -90,8 +91,9 @@ function moveCar(world: World, car: Car, speed: number): void {
 export function sameLeg(follower: Car, leader: Car): boolean {
   const a = makeRoute(follower.approach, follower.route);
   const b = makeRoute(leader.approach, leader.route);
+  // D11/D14: a same-route leader stays in front on the approach all the way out of the box.
   const followsApproach = follower.approach === leader.approach && follower.s < a.entryEndS
-    && leader.s < b.outboundStartS;
+    && (leader.s < b.outboundStartS || leader.route === follower.route);
   const followsOutbound = follower.s >= a.entryEndS
     && exitApproach(follower.approach, follower.route) === exitApproach(leader.approach, leader.route)
     && leader.s >= b.outboundStartS;
@@ -119,14 +121,18 @@ function freeFlow(route: ReturnType<typeof makeRoute>, initialSpeed: number): nu
   }
   throw new Error(`freeFlow did not complete ${route.id} within 10000 ticks`);
 }
-export function advanceSpeed(speed: number, target: number, gap = Infinity, leaderSpeed = 0): number {
+export function advanceSpeed(speed: number, target: number): number {
   const delta = target - speed;
   if (delta >= 0) return Math.min(target, speed + Math.min(2.5, delta / DT) * DT);
-  const closingSpeed = Math.max(0, speed - leaderSpeed);
-  const requiredDeceleration = Number.isFinite(gap)
-    ? closingSpeed ** 2 / (2 * Math.max(0.01, gap - 6.5 - leaderSpeed)) : 0;
-  const deceleration = requiredDeceleration > 4 ? Math.min(7, requiredDeceleration) : 4;
-  return Math.max(target, speed - Math.min(deceleration, -delta / DT) * DT);
+  return Math.max(target, speed - Math.min(4, -delta / DT) * DT);
+}
+/** D15: a faster leader excuses a shortfall only if its speed advantage clears the shortfall within 1 s. */
+function gapOpensInTime(gap: number, followerSpeed: number, leaderSpeed: number): boolean {
+  return leaderSpeed > followerSpeed && leaderSpeed - followerSpeed >= -(gap - 6.5 - followerSpeed);
+}
+/** Braking limit while following: 7 m/s² (D8), or the comfortable 4 m/s² toward headway behind a faster leader. */
+function followBrakeLimit(gap: number, followerSpeed: number, leaderSpeed: number): number {
+  return leaderSpeed > followerSpeed && !gapOpensInTime(gap, followerSpeed, leaderSpeed) ? 4 : 7;
 }
 export function followingTargetSpeed(
   gap: number, followerSpeed: number, leaderSpeed: number, cruise: number,
@@ -134,8 +140,9 @@ export function followingTargetSpeed(
   const clearance = Math.max(0, gap - 6.5);
   const stopAtStandstill = Math.sqrt(leaderSpeed ** 2 + 14 * clearance);
   const headway = (gap - 6.5 + leaderSpeed * DT) / (1 + DT);
-  // An opening gap is never a reason to brake.
-  const restoreHeadway = leaderSpeed > followerSpeed ? Math.max(headway, followerSpeed) : headway;
+  // An opening gap that clears the shortfall in time is not a reason to brake.
+  const restoreHeadway = gapOpensInTime(gap, followerSpeed, leaderSpeed)
+    ? Math.max(headway, followerSpeed) : headway;
   return Math.max(0, Math.min(cruise, stopAtStandstill, restoreHeadway,
     followerSpeed + 2.5 * DT));
 }

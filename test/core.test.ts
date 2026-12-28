@@ -125,13 +125,20 @@ describe('4 thresholds and config bounds', () => {
     expect(advanceSpeed(0, 0.126)).toBeCloseTo(0.125, 10);
     expect(advanceSpeed(1, 11)).toBeCloseTo(1.125, 10);
     expect(advanceSpeed(5, 0)).toBeCloseTo(4.8, 10);
-    const atMaxDecel = 6.5 + 25 / 14;
-    expect(advanceSpeed(5, 0, atMaxDecel - 0.001)).toBeCloseTo(4.65, 8);
-    expect(advanceSpeed(5, 0, atMaxDecel)).toBeCloseTo(4.65, 8);
-    expect(advanceSpeed(5, 0, atMaxDecel + 0.001)).toBeCloseTo(4.650196, 6);
-    expect(advanceSpeed(5, 0, 9.624)).toBeCloseTo(4.799936, 6);
-    expect(advanceSpeed(5, 0, 9.625)).toBeCloseTo(4.8, 10);
-    expect(advanceSpeed(5, 0, 9.626)).toBeCloseTo(4.8, 10);
+  });
+  it('limits per-tick speed change through movementStep: +2.5, free -4, following -7 m/s²', () => {
+    const speedAfter = (cars: World['cars']) => {
+      const w = createWorld(config({ spawnSchedule: [] }), 1);
+      w.cars = cars; w.nextId = 10;
+      movementStep(w);
+      return w.cars.find(c => c.id === 1)!.speed;
+    };
+    expect(speedAfter([car(1, 0, 'N', 'straight', 1)])).toBeCloseTo(1.125, 10);
+    // Free braking toward the N-right turn cap (limit about 7.98 m/s) is the comfortable 4 m/s².
+    expect(speedAfter([car(1, 50, 'N', 'right', 11)])).toBeCloseTo(11 - 4 * 0.05, 10);
+    // Following a wreck 10 m ahead needs more than 7 m/s², so braking is capped at 7.
+    const wreck = { ...car(2, 40, 'N', 'straight'), wreckUntil: 500 };
+    expect(speedAfter([car(1, 30, 'N', 'straight', 11), wreck])).toBeCloseTo(11 - 7 * 0.05, 10);
   });
   it('honors turn speed caps and the 10 s event ring boundary', () => {
     const rightSchedule = [{ tick: 0, approach: 'N' as const, route: 'right' as const, connected: false, speed: 11 }];

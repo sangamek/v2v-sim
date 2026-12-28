@@ -109,8 +109,11 @@ describe('round 2 following and lifecycle', () => {
     movementStep(world);
     expect(world.cars.map(item => item.id)).toEqual([2]);
     expect(world.exited).toBe(1);
+    // D15: the 0.1 m/s advantage cannot clear the 9.6 m shortfall in 1 s, so tick 1 braked at 4 m/s².
+    const afterExit = world.cars[0]!.speed;
+    expect(afterExit).toBeCloseTo(10.9 - 4 * 0.05, 10);
     movementStep(world);
-    expect(world.cars[0]!.speed).toBe(11);
+    expect(world.cars[0]!.speed).toBeCloseTo(afterExit + 2.5 * 0.05, 10);
     expect(world.cars[0]!.braking).toBe(false);
   });
 });
@@ -195,6 +198,14 @@ describe('round 2 routes, events, and validation', () => {
     const world = createWorld(config({ densityPerMin: 30 }), 9);
     for (let i = 0; i < 600; i++) step(world);
     expect(world.spawnIndex.some(count => count > 0)).toBe(true);
+    // nextArrival is the exact cumulative sum of the continuous intervals, with no per-interval ceiling.
+    for (let approach = 0; approach < 4; approach++) {
+      let sum = 0;
+      for (let sequence = 0; sequence <= world.spawnIndex[approach]!; sequence++) {
+        sum += arrivalDelayTicks(9, approach, sequence, 30);
+      }
+      expect(Math.abs(world.nextArrival[approach]! - sum), `approach ${approach}`).toBeLessThan(1e-9);
+    }
   }, 120000);
 
   it('F19 rejects out-of-range seeds and unknown configuration keys', () => {

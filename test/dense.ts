@@ -9,7 +9,7 @@ export interface DenseStats {
   world: World; ticks: number; collisions: number; approachRearEnds: string[]; excludedContacts: Set<string>;
   outboundViolations: string[]; maxOnApproach: number; maxDrop: number; maxRise: number;
   samples: number; below005: number; below1: number; d8BindingTicks: number;
-  disallowed: string[]; unslowed: string[];
+  disallowed: string[]; unslowed: string[]; invisibleSameRoute: number;
 }
 const cache = new Map<number, DenseStats>();
 const gapOf = (follower: Car, leader: Car): number => onApproach(follower)
@@ -23,11 +23,11 @@ export function runDense(seed: number, ticks = 6000): DenseStats {
   const world = createWorld(config({ connectedPct: 0, sensorRangeM: 25 }), seed);
   const stats: DenseStats = { world, ticks, collisions: 0, approachRearEnds: [], excludedContacts: new Set(),
     outboundViolations: [], maxOnApproach: 0, maxDrop: 0, maxRise: 0, samples: 0, below005: 0, below1: 0,
-    d8BindingTicks: 0, disallowed: [], unslowed: [] };
+    d8BindingTicks: 0, disallowed: [], unslowed: [], invisibleSameRoute: 0 };
   let outboundTicks = new Map<string, number>();
   for (let t = 0; t < ticks; t++) {
     const prior = new Map(world.cars.map(item => [item.id, { ...item }]));
-    const pairs = followerPairs(world);
+    const pairs = followerPairs(world, stats);
     step(world);
     trackLimits(stats, prior);
     trackShortfall(stats, prior, pairs);
@@ -43,17 +43,24 @@ export function runDense(seed: number, ticks = 6000): DenseStats {
   return stats;
 }
 interface Pair { follower: number; leader: number; shortfall: number }
-function followerPairs(world: World): Pair[] {
+const hiddenSameRoute = (follower: Car, leader: Car): boolean => leader.approach === follower.approach
+  && leader.route === follower.route && onApproach(follower) && !sameLeg(follower, leader);
+/** Nearest leader per follower, including same-route leaders that `sameLeg` once hid on the outbound leg. */
+function followerPairs(world: World, stats: DenseStats): Pair[] {
   const pairs: Pair[] = [];
   for (const follower of world.cars) {
     if (follower.wreckUntil !== null) continue;
-    let best: { leader: Car; gap: number } | undefined;
+    let best: { leader: Car; gap: number } | undefined, invisible = false;
     for (const leader of world.cars) {
-      if (leader === follower || (leader.wreckUntil !== null && leader.wreckUntil <= world.tick)
-        || !sameLeg(follower, leader)) continue;
+      if (leader === follower || (leader.wreckUntil !== null && leader.wreckUntil <= world.tick)) continue;
+      const hidden = hiddenSameRoute(follower, leader);
+      if (!hidden && !sameLeg(follower, leader)) continue;
       const gap = gapOf(follower, leader);
-      if (gap > 0 && (!best || gap < best.gap)) best = { leader, gap };
+      if (gap <= 0) continue;
+      if (hidden && gap <= 6.5 + follower.speed + 8) invisible = true;
+      if (!best || gap < best.gap) best = { leader, gap };
     }
+    if (invisible) stats.invisibleSameRoute++;
     if (best) pairs.push({ follower: follower.id, leader: best.leader.id,
       shortfall: best.gap - 6.5 - follower.speed });
   }
@@ -67,26 +74,64 @@ function trackLimits(stats: DenseStats, prior: Map<number, Car>): void {
     stats.maxRise = Math.max(stats.maxRise, item.speed - old.speed);
   }
 }
-/** A shortfall below -0.05 m is allowed only while the gap opens, D8 binds, or this tick restored the gap. */
+interface Verdict { short: boolean; d8Binding: boolean; disallowed: boolean; unslowed: boolean }
+/**
+ * D12/D15 predicate. A shortfall below -0.05 m is allowed only while a faster leader clears it within 1 s, the
+ * follower brakes at its limit (7 m/s², or 4 m/s² toward headway behind a faster leader), or this tick restored it.
+ */
+export function shortfallVerdict(
+  old: Car, oldLeader: Car, follower: Car, shortfall: number, postGap: number,
+): Verdict {
+  if (shortfall >= -0.05) return { short: false, d8Binding: false, disallowed: false, unslowed: false };
+  const faster = oldLeader.speed > old.speed;
+  const opens = faster && oldLeader.speed - old.speed >= -shortfall;
+  const limit = faster && !opens ? 4 : 7;
+  const drop = old.speed - follower.speed;
+  const binding = drop >= limit * DT - 1e-9 || follower.speed === 0;
+  const restored = postGap - 6.5 - follower.speed >= -0.05;
+  return { short: true, d8Binding: drop >= 7 * DT - 1e-9 || follower.speed === 0,
+    disallowed: !opens && !binding && !restored, unslowed: !opens && follower.speed >= old.speed };
+}
 function trackShortfall(stats: DenseStats, prior: Map<number, Car>, pairs: Pair[]): void {
   const { world } = stats;
   for (const pair of pairs) {
     const follower = world.cars.find(item => item.id === pair.follower);
     const leader = world.cars.find(item => item.id === pair.leader);
-    const old = prior.get(pair.follower);
-    if (!follower || !leader || !old) continue;
+    const old = prior.get(pair.follower), oldLeader = prior.get(pair.leader);
+    if (!follower || !leader || !old || !oldLeader) continue;
     stats.samples++;
     if (pair.shortfall < -1) stats.below1++;
-    if (pair.shortfall >= -0.05) continue;
+    const verdict = shortfallVerdict(old, oldLeader, follower, pair.shortfall, gapOf(follower, leader));
+    if (!verdict.short) continue;
     stats.below005++;
-    const binding = old.speed - follower.speed >= 7 * DT - 1e-9 || follower.speed === 0;
-    if (binding) stats.d8BindingTicks++;
-    const opening = leader.speed > follower.speed;
-    const restored = sameLeg(follower, leader) && gapOf(follower, leader) - 6.5 - follower.speed >= -0.05;
-    const detail = JSON.stringify({ tick: world.tick, shortfall: pair.shortfall, old, follower, leader });
-    if (!opening && follower.speed >= old.speed) stats.unslowed.push(detail);
-    if (!opening && !binding && !restored) stats.disallowed.push(detail);
+    if (verdict.d8Binding) stats.d8BindingTicks++;
+    const detail = JSON.stringify({ tick: world.tick, shortfall: pair.shortfall, old, oldLeader, follower, leader });
+    if (verdict.unslowed) stats.unslowed.push(detail);
+    if (verdict.disallowed) stats.disallowed.push(detail);
   }
+}
+export interface PairWatch { disallowed: string[]; unslowed: string[]; minGap: number; maxDrop: number }
+/** Steps a scripted world and applies the D12/D15 predicate to the follower/leader pair every tick. */
+export function watchPair(world: World, followerId: number, leaderId: number, ticks: number): PairWatch {
+  const watch: PairWatch = { disallowed: [], unslowed: [], minGap: Infinity, maxDrop: 0 };
+  for (let t = 0; t < ticks; t++) {
+    const find = (id: number) => world.cars.find(item => item.id === id);
+    const old = find(followerId), oldLeader = find(leaderId);
+    if (!old || !oldLeader) break;
+    const before = { ...old }, beforeLeader = { ...oldLeader }, gap = gapOf(before, beforeLeader);
+    step(world);
+    const follower = find(followerId), leader = find(leaderId);
+    if (!follower || !leader) break;
+    watch.minGap = Math.min(watch.minGap, gapOf(follower, leader));
+    watch.maxDrop = Math.max(watch.maxDrop, before.speed - follower.speed);
+    if (gap <= 0) continue;
+    const verdict = shortfallVerdict(before, beforeLeader, follower, gap - 6.5 - before.speed,
+      gapOf(follower, leader));
+    const detail = JSON.stringify({ tick: world.tick, before, beforeLeader, follower, leader });
+    if (verdict.disallowed) watch.disallowed.push(detail);
+    if (verdict.unslowed) watch.unslowed.push(detail);
+  }
+  return watch;
 }
 function trackCollisions(stats: DenseStats, prior: Map<number, Car>, outboundTicks: Map<string, number>): void {
   const { world } = stats;
