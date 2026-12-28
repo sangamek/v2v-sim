@@ -14,8 +14,8 @@ button, select, a.results {
   background: var(--panel-alt); color: var(--text); border: 1px solid var(--border);
   border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; text-decoration: none;
 }
-button:hover:not(:disabled), a.results:hover { border-color: var(--accent); }
-button:disabled { color: var(--muted); cursor: not-allowed; opacity: .75; }
+button:hover:not(:disabled):not([aria-disabled="true"]), a.results:hover { border-color: var(--accent); }
+button:disabled, button[aria-disabled="true"] { color: var(--muted); cursor: not-allowed; opacity: .75; }
 button[aria-pressed="true"] { background: #21436b; border-color: var(--accent); }
 .topbar { display: flex; gap: 16px; align-items: center; padding: 8px 16px; background: var(--panel);
   border-bottom: 1px solid var(--border); flex-wrap: wrap; }
@@ -32,9 +32,12 @@ button[aria-pressed="true"] { background: #21436b; border-color: var(--accent); 
 .counters { margin: 0 0 6px; color: var(--text); font-variant-numeric: tabular-nums; }
 .canvas-wrap { flex: 1; min-height: 0; position: relative; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 6px; cursor: pointer; }
+.canvas-wrap canvas:focus-visible { outline-offset: -3px; }
 .side { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; min-height: 0; }
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
-.slider { margin-bottom: 8px; } .slider label { display: flex; justify-content: space-between; }
+.slider { margin-bottom: 10px; }
+.slider .hint { margin: 2px 0 0; font-size: 12.5px; }
+.slider label { display: flex; justify-content: space-between; }
 .slider input { width: 100%; accent-color: var(--accent); }
 .hint { color: var(--muted); margin: 4px 0; font-size: 13px; }
 .seed { margin: 6px 0 0; color: var(--muted); } .seed strong { color: var(--text); }
@@ -55,6 +58,10 @@ dt { color: var(--muted); } dd { margin: 0; }
 .keys { color: var(--muted); font-size: 12px; }
 footer { padding: 6px 16px; text-align: center; color: var(--muted); font-size: 12px; background: var(--panel); }
 @media (max-width: 960px) {
-  .layout { grid-template-columns: 1fr; } .panes { grid-template-columns: 1fr; }
-  .canvas-wrap { min-height: 320px; }
+  /* Narrow: let the page grow and scroll instead of squeezing the layout into one viewport. */
+  html, body { height: auto; min-height: 100%; }
+  .layout { flex: none; grid-template-columns: 1fr; }
+  .panes { grid-template-columns: 1fr; }
+  .canvas-wrap { flex: none; width: min(100%, 560px); aspect-ratio: 1; margin: 0 auto; }
+  .side { overflow: visible; }
 }

@@ -24,11 +24,10 @@ export function buildSliders(root: HTMLElement, hint: HTMLElement): () => SimCon
     const name = document.createElement('span'), value = document.createElement('span');
     name.textContent = def.label; label.append(name, value);
     const show = (): void => { value.textContent = `${input.value}${def.unit}`; };
-    const explain = (): void => { hint.textContent = `${def.hint}. ${APPLY_NOTE}`; };
-    input.addEventListener('input', () => { show(); explain(); });
-    input.addEventListener('focus', explain);
-    input.addEventListener('pointerenter', explain);
-    show(); wrap.append(label, input); root.append(wrap); inputs.set(def.key, input);
+    const note = document.createElement('p'); note.className = 'hint'; note.id = `hint-${def.key}`;
+    note.textContent = def.hint; input.setAttribute('aria-describedby', note.id);
+    input.addEventListener('input', show);
+    show(); wrap.append(label, input, note); root.append(wrap); inputs.set(def.key, input);
   }
   return () => ({
     ...DEFAULT_CONFIG,

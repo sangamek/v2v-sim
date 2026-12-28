@@ -15,7 +15,8 @@ export class PaneCanvas {
     onPick: (carId: number | null) => void,
   ) {
     this.ctx = canvas.getContext('2d')!;
-    canvas.setAttribute('aria-label', `${PANE_TITLES[id]}: top-down intersection. Click a car to inspect it.`);
+    canvas.setAttribute('aria-label', `${PANE_TITLES[id]}: top-down intersection. Click a car, `
+      + 'or press ] and [ to cycle cars, Escape to close the inspector.');
     new ResizeObserver(() => this.resize()).observe(canvas);
     canvas.addEventListener('click', e => {
       const r = canvas.getBoundingClientRect();

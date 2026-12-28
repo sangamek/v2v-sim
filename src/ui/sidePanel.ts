@@ -1,5 +1,6 @@
 import { byId } from './controls.js';
 import { drawSpark, SERIES_LABELS, seriesTotals } from './charts.js';
+import { formatRoute } from './format.js';
 import { inspectorRows } from './inspector.js';
 import { PANE_IDS, type PaneId, type Session } from './session.js';
 import { SERIES_KEYS, type SeriesKey } from './sparkline.js';
@@ -20,7 +21,13 @@ export class SidePanel {
       box.append(caption, canvas); root.append(box); this.sparks.set(key, { canvas, caption });
     }
   }
-  select(sel: Selection | null): void { this.selected = sel; this.lastRows = ''; this.refresh(); }
+  select(sel: Selection | null): void {
+    this.selected = sel; this.lastRows = ''; this.refresh();
+    if (!sel) { byId('select-live').textContent = ''; return; }
+    byId('inspector').scrollIntoView({ block: 'nearest' });
+    const car = this.session.cars(sel.pane).find(c => c.id === sel.id);
+    byId('select-live').textContent = car ? `Selected car #${car.id}, ${formatRoute(car.route)}` : '';
+  }
   selectedIn(pane: PaneId): number | null { return this.selected?.pane === pane ? this.selected.id : null; }
   refresh(): void { this.drawSparks(); this.drawInspector(); }
   private drawSparks(): void {

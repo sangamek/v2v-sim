@@ -3,6 +3,7 @@ import { buildSliders, buildSpeedButtons, byId } from './controls.js';
 import { PaneCanvas } from './paneCanvas.js';
 import { Session, PANE_IDS, PANE_TITLES, type PaneId } from './session.js';
 import { keyAction, type FocusInfo } from './keys.js';
+import { canvasKeyAction, cycleCar } from './carCycle.js';
 import { LiveThrottle } from './liveRegion.js';
 import { TimeController } from './timeControl.js';
 import { counterText, formatSimTime } from './format.js';
@@ -19,6 +20,16 @@ const canvases = Object.fromEntries(PANE_IDS.map(id => [id, new PaneCanvas(
   byId<HTMLCanvasElement>(`canvas-${id}`), id, session, car => side.select(car ? { pane: id, id: car } : null),
 )])) as Record<PaneId, PaneCanvas>;
 byId('seed').textContent = String(DEFAULT_SEED);
+for (const id of PANE_IDS) {
+  byId(`canvas-${id}`).addEventListener('keydown', event => {
+    const action = canvasKeyAction(event.key);
+    if (!action) return;
+    event.preventDefault();
+    const next = action === 'close' ? null
+      : cycleCar(session.cars(id).map(c => c.id), side.selectedIn(id), action === 'next' ? 1 : -1);
+    side.select(next === null ? null : { pane: id, id: next });
+  });
+}
 
 const playButton = byId<HTMLButtonElement>('play');
 const refreshTimeUi = (): void => {
