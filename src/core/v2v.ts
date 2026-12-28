@@ -22,13 +22,14 @@ export const ageTicks = (world: World, msg: Bsm): number => world.tick - msg.tSe
 export function messagingStep(world: World): void {
   const live = world.cars.filter(car => car.wreckUntil === null).sort((a, b) => a.id - b.id);
   const connected = live.filter(car => car.connected);
+  const positions = new Map(connected.map(car => [car.id, position(car)]));
   for (const sender of connected) {
-    if (world.tick % SEND_PERIOD_TICKS === sender.id % SEND_PERIOD_TICKS) send(world, sender, connected);
+    if (world.tick % SEND_PERIOD_TICKS === sender.id % SEND_PERIOD_TICKS) send(world, sender, connected, positions);
   }
   deliver(world);
   forget(world);
 }
-function send(world: World, sender: Car, connected: Car[]): void {
+function send(world: World, sender: Car, connected: Car[], positions: Map<number, Pt>): void {
   const state = world.v2v, key = String(sender.id);
   const seq = state.lastSent[key] ? state.lastSent[key]!.seq + 1 : 0;
   const msg: Bsm = {
@@ -39,10 +40,10 @@ function send(world: World, sender: Car, connected: Car[]): void {
   state.lastSent[key] = msg;
   state.sent++;
   addEvent(world, { type: 'msgSent', tick: world.tick, sender: sender.id, messageSeq: seq });
-  const here = position(sender), delay = Math.ceil(world.config.latencyMs / 50);
+  const here = positions.get(sender.id)!, delay = Math.ceil(world.config.latencyMs / 50);
   for (const receiver of connected) {
     if (receiver === sender) continue;
-    const there = position(receiver);
+    const there = positions.get(receiver.id)!;
     if (Math.hypot(here.x - there.x, here.y - there.y) > RADIO_RANGE_M) {
       lose(world, msg, receiver.id, 'range');
     } else if (random(world.seed, 'channel', sender.id, seq, receiver.id) < world.config.lossPct / 100) {
@@ -59,10 +60,10 @@ function lose(world: World, msg: Bsm, receiver: number, reason: 'range' | 'loss'
   });
 }
 function deliver(world: World): void {
-  const state = world.v2v, waiting: V2vState['inflight'] = [];
+  const state = world.v2v, waiting: V2vState['inflight'] = [], alive = new Set(world.cars.map(car => car.id));
   for (const item of state.inflight) {
     if (item.deliverTick > world.tick) { waiting.push(item); continue; }
-    if (!world.cars.some(car => car.id === item.receiver)) continue;
+    if (!alive.has(item.receiver)) continue;
     const box = state.inbox[String(item.receiver)] ??= {};
     const known = box[String(item.msg.sender)];
     if (!known || known.seq < item.msg.seq) box[String(item.msg.sender)] = item.msg;
@@ -91,4 +92,5 @@ function acceleration(world: World, car: Car): number {
   const previous = world.v2v.lastSent[String(car.id)];
   return previous ? (car.speed - previous.speed) / ((world.tick - previous.tSent) * DT) : 0;
 }
-function position(car: Car) { return routePose(makeRoute(car.approach, car.route), car.s).position; }
+interface Pt { x: number; y: number }
+function position(car: Car): Pt { return routePose(makeRoute(car.approach, car.route), car.s).position; }

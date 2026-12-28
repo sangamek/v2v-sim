@@ -26,6 +26,8 @@ const FEASIBLE_DECEL = 6;
 /** What one car believes about another (or itself): position along its route and speed at "now". */
 interface Est {
   id: number; route: Route; s: number; speed: number; accel: number; wreck: boolean; stale: boolean;
+  /** Per-tick memo of `occupancy` by tile; an estimate is rebuilt every tick. */
+  memo?: Map<number, Interval | null>;
 }
 type Interval = [number, number];
 
@@ -65,6 +67,11 @@ function timeTo(e: Est, p: number): number {
 }
 /** Seconds from now that the car occupies `tile`: null if it never will (or already has). */
 function occupancy(e: Est, tile: number): Interval | null {
+  const memo = e.memo ??= new Map();
+  if (!memo.has(tile)) memo.set(tile, computeOccupancy(e, tile));
+  return memo.get(tile)!;
+}
+function computeOccupancy(e: Est, tile: number): Interval | null {
   const span = e.route.spans[tile];
   if (!span || e.s > span[1]) return null;
   if (e.wreck) return e.s >= span[0] ? [0, Infinity] : null;
