@@ -12,6 +12,9 @@ const entry = (approach: 'N' | 'E', connected: boolean): Entry =>
   ({ tick: 0, approach, route: 'straight', connected, speed: 11 });
 // East (id 1) is earlier to the shared tile than north (id 2), but north would need more than 6 m/s2 to yield.
 const LATE_NORTH = [{ s: 52, speed: 8 }, { s: 46.8, speed: 11 }];
+// D26: the same pair with north able to stop (11 m/s needs 8.64 m and north has 9.5 m, so 6.4 m/s2: more than 6, less
+// than the 7 limit). East is clearly earlier at the shared tile, so the later north must give way, hard.
+const STOPPABLE_NORTH = [{ s: 49.5, speed: 11 }, { s: 44.76, speed: 11 }];
 const quiet = (connectedPct: number) => config({ connectedPct, densityPerMin: 2, sensorRangeM: 25 });
 const yielding = (world: World): Record<string, number> => ({ ...world.v2v.yieldingTo });
 
@@ -29,17 +32,31 @@ describe('G1 / C1 (D18): no feasibility override', () => {
     expect(counters(world).collisions.total).toBe(0);
     expect(world.cars[0]!.speed, 'it has all but stopped').toBeLessThan(2);
   });
-  it('an unconnected car brakes at the maximum for a blind-corner car even when it needs more than 6 m/s2', () => {
+  // Old (D18): an unconnected north that needed 7.07 m/s2 to stop short of the shared tile still yielded to east,
+  // braking at the 7 m/s2 limit (speed 11 - 7 x 0.05 after one tick).
+  // New (D26): north cannot stop short of the tile at the braking limit (11 m/s needs 8.64 m, it has 7.46 m), so it is
+  // committed (tier 2) and does not yield: it keeps its speed. East, which can still stop, is the one that gives way
+  // (next test; unconnected east cannot see north here, so only connected east can act on it).
+  it('an unconnected car that cannot stop short of the shared tile at 7 m/s2 is committed and does not brake', () => {
     const world = placed(quiet(0), [entry('E', false), entry('N', false)], LATE_NORTH);
     world.v2v.seenSince['1'] = { '2': world.tick - 1 };
     world.v2v.seenSince['2'] = { '1': world.tick - 6 };
     step(world);
     const north = cars(world)[1]!;
-    expect(north.yieldingTo, 'north yields to east').toBe(1);
-    expect(north.speed, 'one tick of 7 m/s2 braking').toBeCloseTo(11 - 7 * 0.05, 6);
+    expect(north.yieldingTo, 'north does not yield').toBeNull();
+    expect(north.speed, 'north keeps its speed').toBeCloseTo(11, 6);
   });
-  it('the earlier arrival goes and the later one yields and brakes, however hard that is', () => {
+  it('with both connected, the car that can still stop gives way to the committed one (east brakes, north goes)', () => {
     const world = placed(quiet(100), [entry('E', true), entry('N', true)], LATE_NORTH);
+    broadcast(world);
+    const caps = conflictStep(world);
+    expect(yielding(world)).toEqual({ '1': 2 });
+    expect(caps.has(1) && !caps.has(2), 'only east is capped').toBe(true);
+  });
+  // Old: the fixture was LATE_NORTH, where north needed more than 6 m/s2 and still yielded. New: north can still stop
+  // (6.4 m/s2, below the 7 limit), so D26 does not override D18: the earlier car goes however hard the later one brakes.
+  it('the earlier arrival goes and the later one yields and brakes, however hard that is', () => {
+    const world = placed(quiet(100), [entry('E', true), entry('N', true)], STOPPABLE_NORTH);
     broadcast(world);
     const caps = conflictStep(world);
     expect(yielding(world)).toEqual({ '2': 1 });
@@ -72,9 +89,10 @@ describe('C2 (D19): the tie window includes one tick', () => {
 });
 
 describe('G2: yielding and conflict state does not outlive the car', () => {
+  // Old fixture LATE_NORTH (north cannot stop, so D26 makes east the yielder); new fixture STOPPABLE_NORTH, same checks.
   const crossingWorld = (withRearEnder: boolean): World => {
-    const world = placed(quiet(100), [entry('E', true), entry('N', true)], LATE_NORTH);
-    if (withRearEnder) { world.cars.push(car(3, 46.8, 'N', 'straight', 11, false)); world.nextId = 4; }
+    const world = placed(quiet(100), [entry('E', true), entry('N', true)], STOPPABLE_NORTH);
+    if (withRearEnder) { world.cars.push(car(3, 44.76, 'N', 'straight', 11, false)); world.nextId = 4; }
     broadcast(world);
     return world;
   };
