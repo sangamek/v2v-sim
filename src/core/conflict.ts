@@ -140,6 +140,10 @@ const bothWaiting = (a: Est, b: Est, yielding: boolean): boolean => {
  * over one. Waiting cars rank by id (`yielding`: one of the pair gave way to the other on the previous tick). Otherwise
  * priority is recomputed every tick: the earlier entry to the first shared tile goes, and arrivals within one tick
  * (inclusive) are a tie that the lower id wins. How hard the yielder must brake never changes who yields.
+ *
+ * Known limit (F8, the right-of-way redesign): the id rank ignores whether a car is already committed. In hand-built
+ * setups of two to four cars, a car about to enter or already inside a shared tile can still give way by id to a
+ * waiting car outside it.
  */
 function mustYield(self: Est, other: Est, shared: number[], yielding: boolean): boolean {
   if (other.wreck) return true;

@@ -27,10 +27,11 @@ const BLIND_CORNER: SpawnEntry[] = [
  * - Scenes 4 to 6 run 120 s, the length the experiment uses. Scene 2 runs 15 s: both cars cross by about 6 s.
  * - Seeds are pinned by scanning seeds 1 to 25 with runScenario and taking one that meets `expected`
  *   (scene 2 is scripted, so any seed works).
- * - Scene 5 uses 90% loss (user decision): the V2V layer tolerates 40 to 80% loss (10 Hz messages, extrapolation;
- *   seeds 1 to 25 gave no right-pane collision), and 90% is the lowest level that produced one. Seed 14 is pinned
- *   (2 of 25 seeds collide at 90%: 14 and 16). The earlier pin, seed 4, collided because of the flapping rank of
- *   two creeping cars (fixed by the both-waiting hysteresis), not because of packet loss.
+ * - Scene 5 uses 90% loss (user decision) with seed 14 pinned. Measured on this code over seeds 1 to 25 (right-pane
+ *   collisions): 40% none, 60% one seed (5), 70% none, 80% two seeds (6 and 15), 90% two seeds (14 and 16, one
+ *   collision each). Loss does not produce collisions reliably at any level; 90% is the level where the pinned seed
+ *   does. The earlier pin, seed 4, collided because of the flapping rank of two creeping cars (fixed by the
+ *   both-waiting hysteresis), not because of packet loss.
  * - Scenes 4 to 6 were re-pinned (seeds 4, 14 and 2) when that hysteresis changed traffic; each meets `expected`.
  */
 const radio = { lossPct: 0, latencyMs: 0, sensorRangeM: 25 };
