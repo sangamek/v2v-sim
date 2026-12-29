@@ -3,7 +3,8 @@ import type { Approach, RouteKind } from './types.js';
 
 export interface Route {
   id: string; approach: Approach; kind: RouteKind; points: Point[]; length: number;
-  speedCap: number; tiles: number[]; radius: number | null; center: Point | null;
+  speedCap: number; tiles: number[]; spans: Record<number, [number, number]>;
+  radius: number | null; center: Point | null;
   entryEndS: number; outboundStartS: number; arcStartAngle: number | null; arcSweep: number;
 }
 export interface RoutePose { position: Point; heading: number }
@@ -47,9 +48,11 @@ function buildRoute(approach: Approach, kind: RouteKind): Route {
   const partial: Route = {
     id: `${approach}-${kind}`, approach, kind, points: radius === null ? [start, end] : [start, a0, b, end],
     length, speedCap: kind === 'right' ? 4 : kind === 'left' ? 6 : 11,
-    tiles: [], radius, center, entryEndS, outboundStartS, arcStartAngle, arcSweep,
+    tiles: [], spans: {}, radius, center, entryEndS, outboundStartS, arcStartAngle, arcSweep,
   };
-  partial.tiles = crossedTiles(partial);
+  const crossed = crossedTiles(partial);
+  partial.tiles = crossed.tiles;
+  partial.spans = crossed.spans;
   return partial;
 }
 export const allRoutes = (): Route[] => (['N', 'E', 'S', 'W'] as const)
@@ -81,20 +84,24 @@ function normalizeHeading(heading: number): number {
   while (heading > Math.PI) heading -= 2 * Math.PI;
   return heading;
 }
-function crossedTiles(route: Route): number[] {
-  const firstSeen = new Map<number, number>();
+/** Ordered tiles, plus for each tile the route positions `s` (centre) where the footprint first and last touches it. */
+function crossedTiles(route: Route): { tiles: number[]; spans: Record<number, [number, number]> } {
+  const firstSeen = new Map<number, number>(), lastSeen = new Map<number, number>();
   const step = 0.01;
-  for (let s = 0; s <= route.length; s += step) {
+  const visit = (s: number): void => {
     const pose = routePose(route, s);
     for (let tile = 0; tile < 16; tile++) {
-      if (footprintHitsTile(pose, tile) && !firstSeen.has(tile)) firstSeen.set(tile, s);
+      if (!footprintHitsTile(pose, tile)) continue;
+      if (!firstSeen.has(tile)) firstSeen.set(tile, s);
+      lastSeen.set(tile, s);
     }
-  }
-  const end = routePose(route, route.length);
-  for (let tile = 0; tile < 16; tile++) {
-    if (footprintHitsTile(end, tile) && !firstSeen.has(tile)) firstSeen.set(tile, route.length);
-  }
-  return [...firstSeen.keys()].sort((a, b) => firstSeen.get(a)! - firstSeen.get(b)! || a - b);
+  };
+  for (let s = 0; s <= route.length; s += step) visit(s);
+  visit(route.length);
+  const tiles = [...firstSeen.keys()].sort((a, b) => firstSeen.get(a)! - firstSeen.get(b)! || a - b);
+  const spans: Record<number, [number, number]> = {};
+  for (const tile of tiles) spans[tile] = [firstSeen.get(tile)!, lastSeen.get(tile)!];
+  return { tiles, spans };
 }
 function footprintHitsTile(pose: RoutePose, tile: number): boolean {
   const x = -BOX_HALF + (tile % 4 + 0.5) * TILE_SIZE;

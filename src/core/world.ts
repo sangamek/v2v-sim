@@ -1,11 +1,12 @@
 import {
-  APPROACHES, ROUTE_KINDS, type CarView, type CountersView, type SimConfig,
+  APPROACHES, DT, ROUTE_KINDS, type CarView, type CountersView, type SimConfig,
   type World, type WorldSnapshot,
 } from './types.js';
 import { makeRoute, routePose } from './routes.js';
 import { arrivalDelayTicks, movementStep } from './movement.js';
 import { expireWrecks, outcomesStep } from './outcomes.js';
 import { EVENT_RETENTION_TICKS, eventsSince, pruneEvents } from './events.js';
+import { emptyV2vState, ageTicks, MAX_AGE_TICKS } from './v2v.js';
 
 export function createWorld(config: SimConfig, seed: number): World {
   validate(config);
@@ -18,6 +19,7 @@ export function createWorld(config: SimConfig, seed: number): World {
     spawnIndex: [0, 0, 0, 0], spawnedSchedule: [], exited: 0, delays: [],
     collisionCounts: { connectedConnected: 0, connectedUnconnected: 0,
       unconnectedUnconnected: 0, total: 0 }, nearMisses: 0, activeNear: [],
+    v2v: emptyV2vState(),
   };
 }
 export function step(world: World): void {
@@ -30,14 +32,23 @@ export function step(world: World): void {
 export function snapshot(world: World): WorldSnapshot { return structuredClone(world); }
 export function restore(state: WorldSnapshot): World { return structuredClone(state); }
 export function cars(world: World): CarView[] {
+  const alive = new Set(world.cars.map(car => car.id));
   return world.cars.map(car => {
     const pose = routePose(makeRoute(car.approach, car.route), car.s);
     return {
       id: car.id, position: pose.position, heading: pose.heading, speed: car.speed,
       route: `${car.approach}-${car.route}`, connected: car.connected, braking: car.braking,
-      yieldingTo: null, msgAgeBySender: {},
+      yieldingTo: world.v2v.yieldingTo[String(car.id)] ?? null,
+      msgAgeBySender: messageAges(world, car.id, alive),
     };
   });
+}
+function messageAges(world: World, id: number, alive: Set<number>): Record<number, number> {
+  const ages: Record<number, number> = {};
+  for (const msg of Object.values(world.v2v.inbox[String(id)] ?? {})) {
+    if (alive.has(msg.sender) && ageTicks(world, msg) <= MAX_AGE_TICKS) ages[msg.sender] = ageTicks(world, msg) * DT;
+  }
+  return ages;
 }
 export function counters(world: World): CountersView {
   const meanDelay = world.delays.length
@@ -45,7 +56,8 @@ export function counters(world: World): CountersView {
   return {
     collisions: { ...world.collisionCounts }, nearMisses: world.nearMisses,
     spawned: world.nextId - 1, exited: world.exited, backlog: world.backlog.length,
-    meanDelay, messagesSent: 0, messagesDelivered: 0, messagesLost: 0,
+    meanDelay, messagesSent: world.v2v.sent, messagesDelivered: world.v2v.delivered,
+    messagesLost: world.v2v.lost,
   };
 }
 export const tick = (world: World): number => world.tick;

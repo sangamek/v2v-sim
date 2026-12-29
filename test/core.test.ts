@@ -41,27 +41,26 @@ describe('2 counter keyed randomness', () => {
     expect(spawns(low.history)).toEqual(spawns(high.history));
     const l = createWorld(config({ connectedPct: 60, densityPerMin: 12 }), 18);
     const h = createWorld(config({ connectedPct: 80, densityPerMin: 12 }), 18);
-    const lowFlags = new Map<string, boolean>(), highFlags = new Map<string, boolean>();
-    const sequences = { low: [0, 0, 0, 0], high: [0, 0, 0, 0] };
-    for (let i = 0; i < 12000; i++) {
-      step(l); step(h);
-      const lowBatch = events(l, tick(l) - 1).filter(item => item.tick === tick(l) - 1);
-      for (const event of lowBatch) if (event.type === 'spawn') {
-        const seq = sequences.low['NESW'.indexOf(event.approach)]!++;
-        lowFlags.set(`${event.approach}:${seq}`, l.cars.find(car => car.id === event.carId)!.connected);
+    // Traffic depends on connectedPct (D17), so spawn ticks and counts differ. The invariant is the RNG
+    // coupling: per approach, the Nth spawned car has the same route, and connected at 60% means connected at 80%.
+    const seqs = { low: new Map<string, [string, boolean]>(), high: new Map<string, [string, boolean]>() };
+    const counts = { low: [0, 0, 0, 0], high: [0, 0, 0, 0] };
+    const record = (world: typeof l, kind: 'low' | 'high') => {
+      for (const event of events(world, tick(world) - 1).filter(item => item.tick === tick(world) - 1)) {
+        if (event.type !== 'spawn') continue;
+        const seq = counts[kind]['NESW'.indexOf(event.approach)]!++;
+        const flag = world.cars.find(car => car.id === event.carId)!.connected;
+        seqs[kind].set(`${event.approach}:${seq}`, [event.route, flag]);
       }
-      const highBatch = events(h, tick(h) - 1).filter(item => item.tick === tick(h) - 1);
-      for (const event of highBatch) if (event.type === 'spawn') {
-        const seq = sequences.high['NESW'.indexOf(event.approach)]!++;
-        highFlags.set(`${event.approach}:${seq}`, h.cars.find(car => car.id === event.carId)!.connected);
-      }
-    }
-    const lowConnected = new Set([...lowFlags].filter(([, yes]) => yes).map(([key]) => key));
-    const highConnected = new Set([...highFlags].filter(([, yes]) => yes).map(([key]) => key));
-    expect(lowFlags.size).toBeGreaterThan(200);
-    expect([...lowFlags.keys()]).toEqual([...highFlags.keys()]);
-    expect([...lowConnected].every(key => highConnected.has(key))).toBe(true);
-    expect(lowConnected.size).toBeLessThan(highConnected.size);
+    };
+    for (let i = 0; i < 12000; i++) { step(l); step(h); record(l, 'low'); record(h, 'high'); }
+    const shared = [...seqs.low.keys()].filter(key => seqs.high.has(key));
+    expect(shared.length).toBeGreaterThan(200);
+    expect(shared.filter(key => seqs.low.get(key)![0] !== seqs.high.get(key)![0]), 'routes differ').toEqual([]);
+    const lowOnly = shared.filter(key => seqs.low.get(key)![1] && !seqs.high.get(key)![1]);
+    expect(lowOnly, 'connected at 60% but not at 80%').toEqual([]);
+    expect(shared.filter(key => seqs.low.get(key)![1]).length)
+      .toBeLessThan(shared.filter(key => seqs.high.get(key)![1]).length);
   }, 120000);
 });
 

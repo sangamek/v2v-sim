@@ -1,4 +1,7 @@
 import { addEvent } from './events.js';
+import { conflictStep } from './conflict.js';
+import { sensingStep } from './sensing.js';
+import { messagingStep } from './v2v.js';
 import { random } from './rng.js';
 import { exitApproach, makeRoute } from './routes.js';
 import { APPROACHES, DT, type Car, type RouteKind, type World } from './types.js';
@@ -6,9 +9,12 @@ import { APPROACHES, DT, type Car, type RouteKind, type World } from './types.js
 export function movementStep(world: World): void {
   enqueueArrivals(world);
   spawnReady(world);
+  messagingStep(world);
+  sensingStep(world);
+  const caps = conflictStep(world);
   // Every car decides from the same pre-tick state, so id order never gives anyone extra room.
   const moves = world.cars.filter(car => car.wreckUntil === null)
-    .sort((a, b) => a.id - b.id).map(car => ({ car, speed: nextSpeed(world, car) }));
+    .sort((a, b) => a.id - b.id).map(car => ({ car, speed: nextSpeed(world, car, caps.get(car.id)) }));
   for (const { car, speed } of moves) moveCar(world, car, speed);
 }
 export function arrivalDelayTicks(
@@ -56,10 +62,11 @@ function spawnReady(world: World): void {
     addEvent(world, { type: 'spawn', tick: world.tick, carId: car.id, approach: car.approach, route: car.route });
   }
 }
-function nextSpeed(world: World, car: Car): number {
+/** `cap`: speed a yielding car must not exceed (design section 7); braking toward it stays within 7 m/s² (D8). */
+function nextSpeed(world: World, car: Car, cap = Infinity): number {
   const route = makeRoute(car.approach, car.route);
   const ownLimit = speedLimit(route, car.s, car.speed);
-  const free = advanceSpeed(car.speed, ownLimit);
+  const free = Math.min(advanceSpeed(car.speed, ownLimit), Math.max(cap, car.speed - 7 * DT));
   const ahead = nearestLeader(world, car);
   if (!ahead || ahead.gap > 6.5 + car.speed + 8) return free;
   const target = followingTargetSpeed(ahead.gap, car.speed, ahead.speed, ownLimit);
