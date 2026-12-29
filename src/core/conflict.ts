@@ -96,11 +96,13 @@ function sharedTiles(a: Route, b: Route): number[] {
 /** Fastest speed from which `x` still arrives after `other` has left every conflicting tile, plus the margin. */
 function arrivalCap(x: Est, other: Est, tiles: number[]): number {
   let best = Infinity;
+  const outside = !insideBox(x);
   for (const tile of tiles) {
     const mine = x.route.spans[tile], theirs = occupancy(other, tile), ours = occupancy(x, tile);
     if (!mine || !theirs || !ours || x.s >= mine[0]) continue;
     if (!(ours[0] < theirs[1] + MARGIN_S && theirs[0] < ours[1] + MARGIN_S)) continue;
-    best = Math.min(best, Math.max(0, mine[0] - x.s - STOP_BUFFER_M) / (theirs[1] + MARGIN_S));
+    const stopAt = outside ? boxStart(x) : mine[0]; // D26 hold: from outside the box, stop before the box
+    best = Math.min(best, Math.max(0, stopAt - x.s - STOP_BUFFER_M) / (theirs[1] + MARGIN_S));
   }
   return best;
 }
@@ -128,6 +130,23 @@ function knowledge(world: World, car: Car, byId: Map<number, Car>): Est[] {
     return !sameLeg(car, other) && !sameLeg(other, car);
   });
 }
+/** Route position where the car's footprint first touches the box. */
+const boxStart = (e: Est): number => e.route.spans[e.route.tiles[0]!]![0];
+const insideBox = (e: Est): boolean => e.s >= boxStart(e);
+/** Braking limit (D8), m/s². */
+const MAX_BRAKE = 7;
+/**
+ * D26 commitment tier for a pair: 3 inside a shared tile, 2 unable to stop before the first one at the braking limit,
+ * 1 inside the box, 0 outside it. A car can give way usefully only while it can still stop short of the conflict.
+ * `shared` is every tile both routes cover (geometry), not the tiles currently overlapping in time, so a car's tier
+ * does not change because a tile enters or leaves the time filter.
+ */
+function tier(e: Est, shared: number[]): number {
+  const first = Math.min(...shared.map(t => e.route.spans[t]![0]));
+  if (e.s >= first) return 3;
+  if (e.speed ** 2 / (2 * MAX_BRAKE) > first - e.s) return 2;
+  return insideBox(e) ? 1 : 0;
+}
 const entryOf = (e: Est, shared: number[]): number =>
   Math.min(...shared.map(t => occupancy(e, t)?.[0] ?? Infinity)) + (e.stale ? STALE_WIDEN_S : 0);
 /** Both cars are waiting: below the enter speed, or below the wider exit speed while the pair was yielding. */
@@ -136,17 +155,27 @@ const bothWaiting = (a: Est, b: Est, yielding: boolean): boolean => {
   return a.speed < limit && b.speed < limit;
 };
 /**
- * True if `self` must give way to `other` (D18 to D22). A wreck always wins: nothing gives a live car priority
- * over one. Waiting cars rank by id (`yielding`: one of the pair gave way to the other on the previous tick). Otherwise
- * priority is recomputed every tick: the earlier entry to the first shared tile goes, and arrivals within one tick
- * (inclusive) are a tie that the lower id wins. How hard the yielder must brake never changes who yields.
- *
- * Known limit (F8, the right-of-way redesign): the id rank ignores whether a car is already committed. In hand-built
- * setups of two to four cars, a car about to enter or already inside a shared tile can still give way by id to a
- * waiting car outside it.
+ * True if `self` must give way to `other` (D18 to D22, D26). In order:
+ * 1. A wreck always wins: nothing gives a live car priority over one (D21a).
+ * 2. Commitment tier for this pair (D26, see `tier`): the more committed car goes.
+ * 3. Same tier, at least 1 (committed, or in the box), with a prior link (`prior`: which of the pair gave way to the
+ *    other on the previous tick; null if neither did or both did): that order holds, so the pair does not swap
+ *    priority tick to tick while its tiers stay equal. This does not stop a tier itself changing as the cars move
+ *    (e.g. 1 to 2 as a car speeds up); tiers use the geometric shared tiles, so they do not change with the time filter.
+ * 4. Otherwise waiting cars rank by id (both below the waiting speed; the pair stays in that regime up to the wider
+ *    exit speed while it was yielding), and the rest by entry time to the first shared tile: the earlier goes, and
+ *    arrivals within one tick (inclusive) are a tie that the lower id wins.
+ * Below the can-stop line (tier 2), how hard the yielder must brake never decides who yields (D18).
+ * Known limit (V2V-19): tiers are pairwise, so three or four cars inside the box can form a cycle (each outranks one
+ * neighbour and is outranked by the next) and all stop; no collision, but the box stays blocked.
  */
-function mustYield(self: Est, other: Est, shared: number[], yielding: boolean): boolean {
+function mustYield(self: Est, other: Est, shared: number[], prior: 'self' | 'other' | null): boolean {
+  const geometric = sharedTiles(self.route, other.route);
+  const yielding = prior !== null;
   if (other.wreck) return true;
+  const mine = tier(self, geometric), theirs = tier(other, geometric);
+  if (mine !== theirs) return mine < theirs; // D26: the more committed car goes
+  if (mine > 0 && prior !== null) return prior === 'self'; // D26: last tick's order holds (tiers 1 to 3)
   if (bothWaiting(self, other, yielding)) return self.id > other.id;
   const diff = entryOf(self, shared) - entryOf(other, shared);
   return Math.abs(diff) <= DT + 1e-9 || Number.isNaN(diff) ? self.id > other.id : diff > 0;
@@ -183,8 +212,10 @@ export function conflictStep(world: World): Map<number, number> {
           tiles: [...shared].sort((x, y) => x - y),
         });
       }
-      const linked = priorYield[key] === other.id || priorYield[String(other.id)] === car.id;
-      if (!mustYield(self, other, shared, linked)) continue;
+      // Both gave way to each other last tick: no usable order, so the pair is decided afresh (rule 4).
+      const mine = priorYield[key] === other.id, theirs = priorYield[String(other.id)] === car.id;
+      const prior = mine === theirs ? null : mine ? 'self' : 'other';
+      if (!mustYield(self, other, shared, prior)) continue;
       const limit = arrivalCap(own, other, shared);
       if (limit < cap) { cap = limit; target = other.id; }
     }
