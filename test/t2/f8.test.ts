@@ -150,6 +150,14 @@ describe('D26 in-box stickiness: last tick\'s order holds between cars at the sa
   });
 });
 
+describe('D26 rule 3: a mutual prior link carries no order', () => {
+  it('both cars gave way to each other last tick: the pair is decided afresh and exactly one gives way', () => {
+    // North right (id 1) and west left (id 2), both inside the box and able to stop; north is clearly earlier.
+    const specs = [{ approach: 'N', route: 'right', s: 55, speed: 3 }, { approach: 'W', route: 'left', s: 55.5, speed: 3 }] as const;
+    expect(decide([...specs], { '1': 2, '2': 1 })).toEqual({ '2': 1 });
+  });
+});
+
 describe('D26 hold before the box', () => {
   // North (id 1) crawls at 0.5 m/s inside the shared tiles; east (id 2) must give way. Its cap is the fastest speed
   // from which it still arrives after north has cleared the binding tile (tile 9: north leaves it at its span end) plus

@@ -156,8 +156,9 @@ const bothWaiting = (a: Est, b: Est, yielding: boolean): boolean => {
  * True if `self` must give way to `other` (D18 to D22, D26). In order:
  * 1. A wreck always wins: nothing gives a live car priority over one (D21a).
  * 2. Commitment tier for this pair (D26, see `tier`): the more committed car goes.
- * 3. Same tier inside the box, with a prior link (`prior`: which of the pair gave way to the other on the previous
- *    tick): that order holds, so priority cannot flip back and forth inside the box.
+ * 3. Same tier, at least 1 (committed or in the box), with a prior link (`prior`: which of the pair gave way to the
+ *    other on the previous tick; null if neither did or both did): that order holds, so priority cannot flip back
+ *    and forth.
  * 4. Otherwise waiting cars rank by id (both below the waiting speed; the pair stays in that regime up to the wider
  *    exit speed while it was yielding), and the rest by entry time to the first shared tile: the earlier goes, and
  *    arrivals within one tick (inclusive) are a tie that the lower id wins.
@@ -205,7 +206,9 @@ export function conflictStep(world: World): Map<number, number> {
           tiles: [...shared].sort((x, y) => x - y),
         });
       }
-      const prior = priorYield[key] === other.id ? 'self' : priorYield[String(other.id)] === car.id ? 'other' : null;
+      // Both gave way to each other last tick: no usable order, so the pair is decided afresh (rule 4).
+      const mine = priorYield[key] === other.id, theirs = priorYield[String(other.id)] === car.id;
+      const prior = mine === theirs ? null : mine ? 'self' : 'other';
       if (!mustYield(self, other, shared, prior)) continue;
       const limit = arrivalCap(own, other, shared);
       if (limit < cap) { cap = limit; target = other.id; }

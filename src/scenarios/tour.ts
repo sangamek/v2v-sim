@@ -27,12 +27,15 @@ const BLIND_CORNER: SpawnEntry[] = [
  * - Scenes 4 to 6 run 120 s, the length the experiment uses. Scene 2 runs 15 s: both cars cross by about 6 s.
  * - Seeds are pinned by scanning seeds 1 to 25 with runScenario and taking one that meets `expected`
  *   (scene 2 is scripted, so any seed works).
- * - Scene 5 uses 90% loss (user decision) with seed 14 pinned. Measured on this code over seeds 1 to 25 (right-pane
- *   collisions): 40% none, 60% one seed (5), 70% none, 80% two seeds (6 and 15), 90% two seeds (14 and 16, one
- *   collision each). Loss does not produce collisions reliably at any level; 90% is the level where the pinned seed
- *   does. The earlier pin, seed 4, collided because of the flapping rank of two creeping cars (fixed by the
- *   both-waiting hysteresis), not because of packet loss.
- * - Scenes 4 to 6 were re-pinned (seeds 4, 14 and 2) when that hysteresis changed traffic; each meets `expected`.
+ * - Scene 5 uses 90% loss (user decision, 2026-12-29) with seed 2 pinned. Measured under D26 (the right-of-way
+ *   redesign, F8) with the mutual-link guard over seeds 1 to 25 (right-pane collisions): 80% loss none; 90% seed 2
+ *   only (one collision); 100% seeds 4, 5 (two collisions), 6, 7 and 13. The earlier pins, seed 14 and then seed 7,
+ *   stopped crashing under D26 and the guard. Loss does not produce collisions reliably at any level.
+ * - Scene 6 (800 ms latency) is pinned to seed 8 under D26 with the mutual-link guard. Measured over seeds 1 to 25
+ *   (right-pane collisions): seeds 8, 19 and 23 collide (one each), all others none. The earlier pin, seed 2, no longer
+ *   crashes. Seed 8 is the lowest crashing seed.
+ * - Scenes 4 to 6 were re-pinned when traffic rules changed (hysteresis, then D26): scene 4 seed 4, scene 5 seed 2,
+ *   scene 6 seed 8; each meets `expected`.
  */
 const radio = { lossPct: 0, latencyMs: 0, sensorRangeM: 25 };
 
@@ -48,10 +51,10 @@ export const TOUR: Scenario[] = [
   { id: 'tour-4-mixed-fleet', version: 1, seed: 4, durationS: 120,
     config: { connectedPct: 50, densityPerMin: 20, ...radio },
     expected: { rightFewerCollisionsThanLeft: true } },
-  { id: 'tour-5-packet-loss', version: 1, seed: 14, durationS: 120,
+  { id: 'tour-5-packet-loss', version: 1, seed: 2, durationS: 120,
     config: { connectedPct: 100, densityPerMin: 20, ...radio, lossPct: 90 },
     expected: { right: { collisionsMin: 1 } } },
-  { id: 'tour-6-latency', version: 1, seed: 2, durationS: 120,
+  { id: 'tour-6-latency', version: 1, seed: 8, durationS: 120,
     config: { connectedPct: 100, densityPerMin: 20, ...radio, latencyMs: 800 },
     expected: { right: { collisionsMin: 1 } } },
   { id: 'tour-7-your-turn', version: 1, seed: 7, durationS: 120, expected: {},
