@@ -12,9 +12,10 @@ const entry = (approach: 'N' | 'E', connected: boolean): Entry =>
   ({ tick: 0, approach, route: 'straight', connected, speed: 11 });
 // East (id 1) is earlier to the shared tile than north (id 2), but north would need more than 6 m/s2 to yield.
 const LATE_NORTH = [{ s: 52, speed: 8 }, { s: 46.8, speed: 11 }];
-// D26: the same pair with north able to stop (11 m/s needs 8.64 m and north has 9.5 m, so 6.4 m/s2: more than 6, less
-// than the 7 limit). East is clearly earlier at the shared tile, so the later north must give way, hard.
-const STOPPABLE_NORTH = [{ s: 49.5, speed: 11 }, { s: 44.76, speed: 11 }];
+// D26: the same pair with both cars able to stop (tier 0): 11 m/s needs 8.64 m; east has 8.76 m, north 9.5 m (6.4 m/s2:
+// more than 6, less than the 7 limit). East is clearly earlier at the shared tile (0.80 s against 0.86 s), so the later
+// north must give way, hard.
+const STOPPABLE_NORTH = [{ s: 49, speed: 11 }, { s: 44.76, speed: 11 }];
 const quiet = (connectedPct: number) => config({ connectedPct, densityPerMin: 2, sensorRangeM: 25 });
 const yielding = (world: World): Record<string, number> => ({ ...world.v2v.yieldingTo });
 
@@ -32,8 +33,8 @@ describe('G1 / C1 (D18): no feasibility override', () => {
     expect(counters(world).collisions.total).toBe(0);
     expect(world.cars[0]!.speed, 'it has all but stopped').toBeLessThan(2);
   });
-  // Old (D18): an unconnected north that needed 7.07 m/s2 to stop short of the shared tile still yielded to east,
-  // braking at the 7 m/s2 limit (speed 11 - 7 x 0.05 after one tick).
+  // Old (D18): an unconnected north that could not stop short of the shared tile (11 m/s over 7.46 m needs 8.1 m/s2)
+  // still yielded to east, braking at the 7 m/s2 limit (speed 11 - 7 x 0.05 after one tick).
   // New (D26): north cannot stop short of the tile at the braking limit (11 m/s needs 8.64 m, it has 7.46 m), so it is
   // committed (tier 2) and does not yield: it keeps its speed. East, which can still stop, is the one that gives way
   // (next test; unconnected east cannot see north here, so only connected east can act on it).
@@ -57,6 +58,14 @@ describe('G1 / C1 (D18): no feasibility override', () => {
   // (6.4 m/s2, below the 7 limit), so D26 does not override D18: the earlier car goes however hard the later one brakes.
   it('the earlier arrival goes and the later one yields and brakes, however hard that is', () => {
     const world = placed(quiet(100), [entry('E', true), entry('N', true)], STOPPABLE_NORTH);
+    // Both cars are tier 0: outside the box (54.26) and able to stop short of the first shared tile at 7 m/s2.
+    for (const [i, approach] of ['E', 'N'].entries()) {
+      const route = makeRoute(approach as 'E' | 'N', 'straight'), other = makeRoute(approach === 'E' ? 'N' : 'E', 'straight');
+      const first = Math.min(...route.tiles.filter(t => other.tiles.includes(t)).map(t => route.spans[t]![0]));
+      const { s, speed } = STOPPABLE_NORTH[i]!;
+      expect(s, `${approach} is outside the box`).toBeLessThan(route.spans[route.tiles[0]!]![0]);
+      expect(speed ** 2 / 14, `${approach} can stop short of its tile`).toBeLessThanOrEqual(first - s);
+    }
     broadcast(world);
     const caps = conflictStep(world);
     expect(yielding(world)).toEqual({ '2': 1 });

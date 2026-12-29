@@ -138,6 +138,8 @@ const MAX_BRAKE = 7;
 /**
  * D26 commitment tier for a pair: 3 inside a shared tile, 2 unable to stop before the first one at the braking limit,
  * 1 inside the box, 0 outside it. A car can give way usefully only while it can still stop short of the conflict.
+ * `shared` is every tile both routes cover (geometry), not the tiles currently overlapping in time, so a car's tier
+ * does not change because a tile enters or leaves the time filter.
  */
 function tier(e: Est, shared: number[]): number {
   const first = Math.min(...shared.map(t => e.route.spans[t]![0]));
@@ -156,20 +158,24 @@ const bothWaiting = (a: Est, b: Est, yielding: boolean): boolean => {
  * True if `self` must give way to `other` (D18 to D22, D26). In order:
  * 1. A wreck always wins: nothing gives a live car priority over one (D21a).
  * 2. Commitment tier for this pair (D26, see `tier`): the more committed car goes.
- * 3. Same tier, at least 1 (committed or in the box), with a prior link (`prior`: which of the pair gave way to the
- *    other on the previous tick; null if neither did or both did): that order holds, so priority cannot flip back
- *    and forth.
+ * 3. Same tier, at least 1 (committed, or in the box), with a prior link (`prior`: which of the pair gave way to the
+ *    other on the previous tick; null if neither did or both did): that order holds, so the pair does not swap
+ *    priority tick to tick while its tiers stay equal. This does not stop a tier itself changing as the cars move
+ *    (e.g. 1 to 2 as a car speeds up); tiers use the geometric shared tiles, so they do not change with the time filter.
  * 4. Otherwise waiting cars rank by id (both below the waiting speed; the pair stays in that regime up to the wider
  *    exit speed while it was yielding), and the rest by entry time to the first shared tile: the earlier goes, and
  *    arrivals within one tick (inclusive) are a tie that the lower id wins.
  * Below the can-stop line (tier 2), how hard the yielder must brake never decides who yields (D18).
+ * Known limit (V2V-19): tiers are pairwise, so three or four cars inside the box can form a cycle (each outranks one
+ * neighbour and is outranked by the next) and all stop; no collision, but the box stays blocked.
  */
 function mustYield(self: Est, other: Est, shared: number[], prior: 'self' | 'other' | null): boolean {
+  const geometric = sharedTiles(self.route, other.route);
   const yielding = prior !== null;
   if (other.wreck) return true;
-  const mine = tier(self, shared), theirs = tier(other, shared);
+  const mine = tier(self, geometric), theirs = tier(other, geometric);
   if (mine !== theirs) return mine < theirs; // D26: the more committed car goes
-  if (mine > 0 && prior !== null) return prior === 'self'; // D26: inside the box, last tick's order holds
+  if (mine > 0 && prior !== null) return prior === 'self'; // D26: last tick's order holds (tiers 1 to 3)
   if (bothWaiting(self, other, yielding)) return self.id > other.id;
   const diff = entryOf(self, shared) - entryOf(other, shared);
   return Math.abs(diff) <= DT + 1e-9 || Number.isNaN(diff) ? self.id > other.id : diff > 0;

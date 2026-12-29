@@ -26,11 +26,11 @@ const worldAt = (kinds: Kind[], placement: { s: number; speed: number }[]): Worl
 };
 
 describe('R3-1 (D26): a car already inside a shared tile keeps priority over a waiting car', () => {
-  // North (id 1) is short of the first shared tile (54.26), east (id 2) is already inside it. At 5 m/s the 1.79 m stop
-  // distance does not fit in the 0.26 m gap at s = 54, so that speed starts 2 m further back; s = 54 at 5 m/s is outside
-  // the can-stop rule (reported in the receipt).
+  // North (id 1) is short of the first shared tile (54.26), east (id 2) is already inside it. North must start at
+  // tier 0: at 5 m/s the 1.79 m stop distance does not fit in the 0.26 m gap at s = 54, and at 2 m/s the 0.286 m does
+  // not either, so those two start further back. The 5 m/s case passes under the old rule too; it guards the new one.
   const gap = firstSharedS('N', 'E');
-  for (const [v, north] of [[0.5, 54], [1.4, 54], [2, 54], [5, 52]] as const) {
+  for (const [v, north] of [[0.5, 54], [1.4, 54], [2, 53.5], [5, 52]] as const) {
     it(`north (id 1) at s = ${north} short of the tile, east (id 2) inside it at 58, both at ${v} m/s: no collision`, () => {
       expect(north).toBeLessThan(gap);
       const world = worldAt(['straight', 'straight'], [{ s: north, speed: v }, { s: 58, speed: v }]);
@@ -39,15 +39,19 @@ describe('R3-1 (D26): a car already inside a shared tile keeps priority over a w
       expect(result.left, 'cars still in the world').toBe(0);
     });
   }
-  // Before D26 this collided at tick 82. Holding the yielders before the box keeps the four cars from jamming it.
+  // Before D26 this collided at tick 82. Tier 1 (a car in the box beats one outside it) keeps the four cars from jamming it.
   it('four straight cars at s = 54.25, speed 0: no collision and all exit', () => {
     const result = drain(worldAt(['straight', 'straight', 'straight', 'straight'], Array(4).fill({ s: 54.25, speed: 0 })), 800);
     expect(result.collisions).toBe(0);
     expect(result.left).toBe(0);
   });
-  it('four straight cars at s = 54.2 and 1.5 m/s: no collision', () => {
-    const result = drain(worldAt(['straight', 'straight', 'straight', 'straight'], Array(4).fill({ s: 54.2, speed: 1.5 })), 800);
+  // KNOWN LIMIT (V2V-19): the pairwise tiers form a cycle here (each car outranks one neighbour and is outranked by the
+  // next), so the four cars stop inside the box and stay. No collision, but the intersection is blocked. Change this
+  // test to assert that all four exit when V2V-19 resolves the cycle.
+  it('four straight cars at s = 54.2 and 1.5 m/s: no collision, and (known limit V2V-19) all four are still there', () => {
+    const result = drain(worldAt(['straight', 'straight', 'straight', 'straight'], Array(4).fill({ s: 54.2, speed: 1.5 })), 1500);
     expect(result.collisions).toBe(0);
+    expect(result.left, 'cars still in the world after 1500 ticks').toBe(4);
   });
   it('a car at s = 53.8 and 1.5 m/s that was yielding to a car already inside the tile at 58 does not go', () => {
     const world = worldAt(['straight', 'straight'], [{ s: 53.8, speed: 1.5 }, { s: 58, speed: 1.5 }]);
@@ -60,10 +64,10 @@ describe('R3-1 (D26): a car already inside a shared tile keeps priority over a w
     const sets: Kind[][] = [
       ['straight', 'straight', 'straight', 'straight'], ['left', 'left', 'left', 'left'], ['right', 'right', 'right', 'right'],
       ['straight', 'left', 'right', 'straight'], ['left', 'straight', 'left', 'straight'], ['straight', 'straight', 'straight'],
-      ['straight', 'left', 'right'], ['right', 'right', 'right'],
+      ['straight', 'left', 'right'], ['right', 'right', 'right'], ['right', 'left', 'right', 'left'],
     ];
     const failures: string[] = [];
-    for (const kinds of sets) for (const s of [47, 50, 52, 53, 54]) for (const speed of [0, 0.5, 1, 1.5]) {
+    for (const kinds of sets) for (const s of [47, 50, 52, 53, 54]) for (const speed of [0, 0.5, 1, 1.5, 2, 3, 5]) {
       const routes = kinds.map((kind, i) => makeRoute(APPROACHES[i]!, kind));
       const canStop = routes.every((r, i) => {
         const gaps = routes.flatMap((o, j) => (j === i ? [] : r.tiles.filter(t => o.tiles.includes(t)).map(t => r.spans[t]![0] - s)));
@@ -79,7 +83,7 @@ describe('R3-1 (D26): a car already inside a shared tile keeps priority over a w
 
 // ---- D26 rule tests: two cars on chosen routes, one decision (`conflictStep`), read `yieldingTo` ----
 type Spec = { approach: 'N' | 'E' | 'S' | 'W'; route: Kind; s: number; speed: number };
-const STOP_BUFFER = 0.2, BRAKE = 7;
+const STOP_BUFFER = 0.2;
 const routeOf = (spec: Pick<Spec, 'approach' | 'route'>) => makeRoute(spec.approach, spec.route);
 const boxStart = (r: ReturnType<typeof makeRoute>): number => r.spans[r.tiles[0]!]![0];
 /** First route position of a tile shared by the two specs' routes, for the first spec. */
@@ -125,7 +129,7 @@ describe('D26 commitment tiers: the more committed car of a pair goes', () => {
     expect(decide([east, at(gap + 1e-6)]), 'can stop: north yields').toEqual({ '2': 1 });
   });
   it('tier 1 beats tier 0: west (id 1) outside the box arrives first but north (id 2) already in it goes', () => {
-    const box = boxStart(routeOf(N)), v = 1.2; // v^2 / 14 = 0.103 m: closer than that to the box start, north cannot stop
+    const box = boxStart(routeOf(N)), v = 1.2; // 1.2 m/s stops in 0.103 m; north's first shared tile is 1.75 m past the box start, so it can stop
     const west = { approach: 'W', route: 'left', s: 50, speed: 8 } as const;
     const north = (s: number) => ({ approach: 'N', route: 'right', s, speed: v }) as const;
     expect(decide([west, north(box - 0.11)]), 'north just outside the box: west is earlier and goes').toEqual({ '2': 1 });
@@ -155,6 +159,46 @@ describe('D26 rule 3: a mutual prior link carries no order', () => {
     // North right (id 1) and west left (id 2), both inside the box and able to stop; north is clearly earlier.
     const specs = [{ approach: 'N', route: 'right', s: 55, speed: 3 }, { approach: 'W', route: 'left', s: 55.5, speed: 3 }] as const;
     expect(decide([...specs], { '1': 2, '2': 1 })).toEqual({ '2': 1 });
+  });
+});
+
+describe('D26 rule 3 at tiers 2 and 3: last tick\'s order holds there too', () => {
+  const north = (s: number, speed: number) => ({ approach: 'N', route: 'right', s, speed }) as const;
+  const west = (s: number, speed: number) => ({ approach: 'W', route: 'left', s, speed }) as const;
+  it('tier 2 (both cannot stop): north gave way to west last tick and still does although north is earlier', () => {
+    const specs = [north(55, 9), west(56.5, 9)]; // stop distance 5.8 m against 1.0 m and 1.6 m to their tiles
+    expect(decide(specs), 'no prior: the earlier north goes').toEqual({ '2': 1 });
+    expect(decide(specs, { '1': 2 }), 'north yielded to west: that holds').toEqual({ '1': 2 });
+  });
+  it('tier 3 (both inside a shared tile): north gave way to east last tick and still does, against the id tie', () => {
+    // North and east straight, both inside tiles they share (starts 54.26 and 57.76), so both enter at time 0 and the id
+    // breaks the tie. A car inside a tile can still hold for the shared tiles further on (56.01 and 59.51).
+    const specs = [{ approach: 'N', route: 'straight', s: 55, speed: 3 }, { approach: 'E', route: 'straight', s: 58, speed: 3 }] as const;
+    expect(decide([...specs]), 'no prior: a tie, the lower id (north) goes').toEqual({ '2': 1 });
+    expect(decide([...specs], { '1': 2 }), 'north yielded to east: that holds').toEqual({ '1': 2 });
+  });
+  // Under "stickiness only at tier 1" this pair collides. (The 51.26 m/6 m/s against 46.26 m/11 m/s pair that collided at
+  // tick 47 on the filtered tiers no longer discriminates under geometric tiers; this one was found by a two-car scan.)
+  it('end to end: north left at 51.5 and 6 m/s against south left at 48.5 and 11 m/s: no collision, all exit', () => {
+    const result = drain(pairWorld([
+      { approach: 'N', route: 'left', s: 51.5, speed: 6 }, { approach: 'S', route: 'left', s: 48.5, speed: 11 },
+    ]), 800);
+    expect(result.collisions).toBe(0);
+    expect(result.left, 'cars still in the world').toBe(0);
+  });
+});
+
+describe('D26 tiers come from the geometric shared tiles, not the time-filtered ones', () => {
+  // A car's tier must not change because a tile enters or leaves the time filter (FR2-1).
+  it('north left at 53.96 and 1 m/s against east left at 51.01 and 9 m/s: no collision, both exit (tick 81 on the filtered tiers)', () => {
+    const result = drain(worldAt(['left', 'left'], [{ s: 53.96, speed: 1 }, { s: 51.01, speed: 9 }]), 1000);
+    expect(result.collisions).toBe(0);
+    expect(result.left).toBe(0);
+  });
+  it('north right, east left, south right, west left, all at 53.607 and 3 m/s: no collision, all exit (tick 319 on the filtered tiers)', () => {
+    const result = drain(worldAt(['right', 'left', 'right', 'left'], Array(4).fill({ s: 53.607142857142854, speed: 3 })), 1500);
+    expect(result.collisions).toBe(0);
+    expect(result.left).toBe(0);
   });
 });
 
