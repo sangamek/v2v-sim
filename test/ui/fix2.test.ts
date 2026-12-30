@@ -4,12 +4,13 @@ import { CONE_FILL, drawDemoUnder, type Ctx } from '../../src/ui/demoDraw.js';
 import { buildDemoFrame } from '../../src/ui/demoFrame.js';
 import { Announcer, collisionMessage } from '../../src/ui/demoState.js';
 import { DEFAULT_CONFIG } from '../../src/ui/config.js';
-/** These cases were found with 50% connected, the default before V2V-33 item 7; they keep that share. */
-const HALF = { ...DEFAULT_CONFIG, connectedPct: 50 };
 import { MAX_MARKERS, PULSE_TICKS, radioMarkers } from '../../src/ui/radioViz.js';
 import { Replay } from '../../src/ui/replay.js';
 import { Session } from '../../src/ui/session.js';
 import { TOUR_IDLE, TOUR_SCENES, resetPlan, sceneConfig, startTour } from '../../src/ui/tourScenes.js';
+
+/** These cases were found with 50% connected, the default before V2V-33 item 7; they keep that share. */
+const HALF = { ...DEFAULT_CONFIG, connectedPct: 50 };
 
 const raw = (g: Record<string, unknown>): string => Object.values(g)[0] as string;
 const demoSrc = raw(import.meta.glob('../../src/ui/demo.ts', { eager: true, query: '?raw', import: 'default' }));

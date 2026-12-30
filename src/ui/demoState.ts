@@ -13,7 +13,7 @@ export function collisionMessage(
 const samePair = (a: CollisionHit, b: CollisionHit): boolean =>
   Math.min(a.carA, a.carB) === Math.min(b.carA, b.carB) && Math.max(a.carA, a.carB) === Math.max(b.carA, b.carB);
 /**
- * Why a crash can look the same with and without V2V: when the cars that hit each other in the With V2V pane both
+ * Why a crash can happen even with V2V: when the cars that hit each other in the With V2V pane both
  * had no V2V, the message can't have helped them. Empty when there is nothing to explain.
  */
 export function matchNote(hits: CollisionStop['hits']): string {
@@ -22,7 +22,7 @@ export function matchNote(hits: CollisionStop['hits']): string {
   if (hits.without && samePair(hits.without, withHit)) {
     return `Both panes crashed the same cars (#${Math.min(withHit.carA, withHit.carB)} and #${Math.max(withHit.carA, withHit.carB)}); neither has V2V, so the outcomes match. `;
   }
-  return 'Neither car has V2V, so this crash happens the same way in both panes. ';
+  return 'Neither car has V2V, so V2V messages could not have prevented this crash. ';
 }
 export const playLabel = (paused: boolean): string => (paused ? 'Play' : 'Pause');
 

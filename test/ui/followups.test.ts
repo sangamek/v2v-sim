@@ -46,6 +46,10 @@ describe('V2V-29 collision number restarts when the demo clears', () => {
     expect(clear).toContain('this.announcer.clear()');
     expect(demoSrc).not.toContain('collisionCount');
   });
+  it('Demo.clear also empties the live region text', () => {
+    const clear = demoSrc.slice(demoSrc.indexOf('clear(): void'), demoSrc.indexOf('get tourState'));
+    expect(clear).toMatch(/byId\('demo-live'\)\.textContent = ''/);
+  });
   it('the number in the message is the one passed in', () => {
     expect(collisionMessage(['without'], 40, 3)).toContain('Collision 3 at');
     expect(collisionMessage(['with'], 40, 1)).toContain('Collision 1 at');
@@ -155,7 +159,8 @@ describe('V2V-35 crashes between two unconnected cars are explained', () => {
   const cu = { carA: 2, carB: 3, kind: 'connectedUnconnected' as const };
   it('an unconnectedUnconnected crash in the With V2V pane says neither car has V2V', () => {
     const text = collisionMessage(['with'], 151, 1, { with: uu });
-    expect(text).toContain('Neither car has V2V, so this crash happens the same way in both panes.');
+    expect(text).toContain('Neither car has V2V, so V2V messages could not have prevented this crash.');
+    expect(text).not.toMatch(/both panes|outcomes match|same way/);
     expect(text).toContain('The simulation is paused.');
   });
   it('a connectedUnconnected crash carries no such note', () => {
@@ -167,9 +172,20 @@ describe('V2V-35 crashes between two unconnected cars are explained', () => {
     const text = collisionMessage(['without', 'with'], 151, 1, { without: { ...uu, carA: 3, carB: 2 }, with: uu });
     expect(text.match(/outcomes match/g)).toHaveLength(1);
     expect(text).toContain('#2 and #3');
-    expect(text).not.toContain('happens the same way in both panes');
+    expect(text).not.toContain('could not have prevented');
     const other = collisionMessage(['without', 'with'], 151, 1, { without: { ...uu, carB: 4 }, with: uu });
-    expect(other).not.toContain('outcomes match');
+    expect(other).not.toMatch(/outcomes match|Both panes crashed the same|same way/);
+    expect(other).toContain('could not have prevented this crash');
+  });
+  it('seed 2 at 50% connected: only the With V2V pane crashes (unconnected pair), and the message claims no match', () => {
+    const s = new Session({ ...DEFAULT_CONFIG, connectedPct: 50 }, 2);
+    for (let i = 0; i < 2400 && !s.collision; i++) s.advance(1);
+    const stop = s.collision!;
+    expect(stop.panes).toEqual(['with']);
+    expect(stop.hits.with?.kind).toBe('unconnectedUnconnected');
+    const text = collisionMessage(stop.panes, stop.tick, 1, stop.hits);
+    expect(text).toContain('could not have prevented this crash');
+    expect(text).not.toMatch(/both panes|outcomes match|same way/);
   });
   it('default seed at 50% connected: the real stop is #2 x #3 in both panes and its message has the note', () => {
     const s = new Session({ ...DEFAULT_CONFIG, connectedPct: 50 }, DEFAULT_SEED);

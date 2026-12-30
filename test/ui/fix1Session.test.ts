@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { events } from '../../src/core/index.js';
 import { DEFAULT_CONFIG } from '../../src/ui/config.js';
-/** These cases were found with 50% connected, the default before V2V-33 item 7; they keep that share. */
-const HALF = { ...DEFAULT_CONFIG, connectedPct: 50 };
 import { REPLAY_SPEED, Replay } from '../../src/ui/replay.js';
 import { Session } from '../../src/ui/session.js';
 import { TOUR_SCENES, sceneConfig } from '../../src/ui/tourScenes.js';
 
-/** Default settings, seed 5: both panes crash on tick 137. Seed 2: only the right pane crashes (tick 553). */
+/** These cases were found with 50% connected, the default before V2V-33 item 7; they keep that share. */
+const HALF = { ...DEFAULT_CONFIG, connectedPct: 50 };
+
+/** Half the cars connected (HALF), seed 5: both panes crash on tick 137. Seed 2: only the right pane crashes (tick 553). */
 const runToStop = (s: Session, max = 2400): Session => {
   for (let i = 0; i < max && !s.collision; i++) s.advance(1);
   return s;

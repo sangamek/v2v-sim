@@ -59,7 +59,7 @@ export class Demo {
   }
   /** Reset or tour change: forget any pause and replay. */
   clear(): void {
-    this.replay.cancel(); this.tracker.reset(); this.announcer.clear();
+    this.replay.cancel(); this.tracker.reset(); this.announcer.clear(); byId('demo-live').textContent = '';
     byId('collision-bar').hidden = true; this.syncTrace();
   }
   get tourState(): TourState { return this.tour; }
