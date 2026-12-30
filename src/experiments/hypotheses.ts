@@ -45,7 +45,8 @@ export function h3(s2: readonly SummaryRow[]): HypothesisResult {
   return result('H3', 'Spearman rho(loss %, mean rate) >= 0.8 over S2, and CIs at 0% and 60% loss do not overlap (touching counts as overlap).',
     disjoint && rhoOk, reason, { rho, ci0: ci(lo), ci60: ci(hi), cisDisjoint: disjoint });
 }
-export function h4(s3: readonly SummaryRow[]): HypothesisResult {
+export function h4(input: readonly SummaryRow[]): HypothesisResult {
+  const s3 = [...input].sort((a, b) => a.latencyMs - b.latencyMs); // "lowest" must not depend on caller order
   const first = s3.find(s => s.collisions.lo > 0);
   const table = s3.map(s => ({ latencyMs: s.latencyMs, ...ci(s)! }));
   return result('H4', 'Report the lowest S3 latency whose 95% CI lower bound is above 0; supported if one exists.',

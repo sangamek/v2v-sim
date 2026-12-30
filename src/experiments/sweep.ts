@@ -42,3 +42,12 @@ export const POINTS: readonly Point[] = buildPoints();
 /** Runs in canonical order: point order, then seed. Output sorting uses this order, never completion order. */
 export const RUNS: readonly RunSpec[] = POINTS.flatMap(p => SEEDS.map(seed => ({ ...p, runId: `${p.id}-s${seed}`, seed })));
 export const RUN_INDEX: ReadonlyMap<string, number> = new Map(RUNS.map((r, i) => [r.runId, i]));
+
+/** Identity of a simulation: two runs with the same key are the same deterministic run. */
+export const configKey = (r: RunSpec): string =>
+  [r.connectedPct, r.lossPct, r.latencyMs, r.densityPerMin, r.sensorRangeM, r.seed].join('|');
+/** One representative per distinct (config, seed): the first run in canonical order. Section 9 points overlap. */
+export const UNIQUE_RUNS: readonly RunSpec[] = (() => {
+  const seen = new Set<string>();
+  return RUNS.filter(r => { const k = configKey(r); if (seen.has(k)) return false; seen.add(k); return true; });
+})();

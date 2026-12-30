@@ -33,7 +33,7 @@ ${yTicks.map(v => `<line x1="${L}" x2="${W - R}" y1="${f(py(v))}" y2="${f(py(v))
 ${rows.map((r, i) => `<circle cx="${f(px(i))}" cy="${f(py(r.collisions.mean))}" r="3.5" fill="${THEME.accent}"/><text x="${f(px(i))}" y="${H - B + 16}" text-anchor="middle" fill="${THEME.muted}" font-size="12">${esc(spec.x(r))}</text>`).join('\n')}
 <text x="${(L + W - R) / 2}" y="${H - 8}" text-anchor="middle" fill="${THEME.text}" font-size="13">${esc(spec.xLabel)}</text>
 <text transform="translate(14 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle" fill="${THEME.text}" font-size="13">Collisions per 1000 cars</text>
-</svg><figcaption>${esc(spec.title)}. Line: mean; band: 95% bootstrap CI.</figcaption></figure>`;
+</svg><figcaption>${esc(spec.title)}. Line: mean; band: 95% bootstrap CI. Points are evenly spaced, not drawn to scale.</figcaption></figure>`;
 }
 /** Black or white text, whichever contrasts more with the fill; the better of the two is always at least 4.58:1. */
 export function textOn(fill: string): string { return contrastRatio('#ffffff', fill) >= contrastRatio('#000000', fill) ? '#ffffff' : '#000000'; }

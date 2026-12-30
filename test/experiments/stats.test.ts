@@ -16,6 +16,12 @@ describe('bootstrapCi', () => {
     expect(ci.hi).toBeGreaterThanOrEqual(ci.mean);
     expect(ci.hi).toBeGreaterThan(ci.lo);
   });
+  it('pins the 2000-resample percentile CI (sorted indices 50 and 1949) for a known seed', () => {
+    const fractional = data.map((x, i) => x + i / 7);
+    const ci = bootstrapCi(fractional, 11);
+    expect(ci.lo).toBe(4.628571428571428);
+    expect(ci.hi).toBe(7.107142857142856);
+  });
   it('gives a zero-width CI for constant data', () => {
     const ci = bootstrapCi(new Array(20).fill(3.7), 9);
     expect(ci.hi - ci.lo).toBe(0);

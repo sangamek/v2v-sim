@@ -16,8 +16,10 @@ const TICKS_PER_S = Math.round(1 / DT);
  * Runs one seed for WARMUP_S + SIM_S seconds and reports the counted window (after warm-up) as a row.
  *
  * mean_delay_s: the core records one delay per exit and `counters().meanDelay` is their mean, so
- * exited * meanDelay is the exact sum of delays so far. Subtracting the sum at the 30 s mark from the sum at the
- * end leaves the sum over cars that exited after warm-up, and dividing by the exit difference gives their mean.
+ * exited * meanDelay is the running sum of delays, up to floating-point rounding (about 1e-14 relative; the
+ * CSV rounds to 6 decimals, which hides it). Subtracting the sum at the 30 s mark from the sum at the end leaves
+ * the sum over cars that exited after warm-up, and dividing by the exit difference gives their mean.
+ * The runner does not read core internals such as `world.delays`.
  * (`warmupS` and `simS` default to the design values; tests shorten them.)
  * Cars that spawned during warm-up and exit later are counted, as the brief says "cars that exit after warm-up".
  */

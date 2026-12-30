@@ -66,6 +66,11 @@ describe('H4', () => {
     expect(r.verdict).toBe('supported');
     expect(r.numbers.threshold_ms).toBe(200);
   });
+  it('finds the lowest latency whatever the input order', () => {
+    const rows = s3([0, 0, 0, 0.1, 0.5]);
+    expect(h4([...rows].reverse()).numbers.threshold_ms).toBe(200);
+    expect(h4([...rows].reverse()).numbers.table).toEqual(h4(rows).numbers.table);
+  });
   it('is refuted with a null threshold when every lower bound is 0 (0 is not above 0)', () => {
     const r = h4(s3([0, 0, 0, 0, 0]));
     expect(r.verdict).toBe('refuted');
@@ -85,6 +90,11 @@ describe('H5', () => {
     const r = h5([pt(50, 4, 3)]);
     expect(r.numbers).toMatchObject({ collisionShare: 0.75, pairShare: 0.75 });
     expect(r.verdict).toBe('refuted');
+  });
+  it('weights the pair share by collisions (10 at 20% and 2 at 80% gives 0.86, not the unweighted 0.66)', () => {
+    const r = h5([pt(20, 10, 10), pt(80, 2, 0)]);
+    expect(r.numbers.pairShare).toBeCloseTo(0.86, 12);
+    expect(r.numbers.collisionShare).toBeCloseTo(10 / 12, 12);
   });
   it('weights each point pair share by its collisions and pools across 20-80%', () => {
     const r = h5([pt(20, 10, 8), pt(80, 10, 5)]); // pair shares 0.96 and 0.36 -> pooled 0.66; collision share 0.65
