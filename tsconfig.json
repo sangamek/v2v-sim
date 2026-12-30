@@ -12,6 +12,6 @@
   "include": ["src/**/*.ts", "test/**/*.ts", "vitest.config.ts"],
   "exclude": [
     "src/ui/main.ts", "src/ui/controls.ts", "src/ui/paneCanvas.ts", "src/ui/sidePanel.ts",
-    "src/ui/scene.ts", "src/ui/carDraw.ts", "src/ui/charts.ts"
+    "src/ui/scene.ts", "src/ui/carDraw.ts", "src/ui/charts.ts", "src/ui/demo.ts"
   ]
 }

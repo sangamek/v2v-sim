@@ -1,5 +1,7 @@
 import { events } from '../core/index.js';
 import { drawMarkers, drawCar } from './carDraw.js';
+import { buildDemoFrame } from './demoFrame.js';
+import { drawDemoBadges, drawDemoUnder } from './demoDraw.js';
 import { drawScene } from './scene.js';
 import { PANE_TITLES, type PaneId, type Session } from './session.js';
 import { fitViewport, pickCar, toWorld, type Viewport } from './viewport.js';
@@ -9,6 +11,7 @@ export class PaneCanvas {
   private ctx: CanvasRenderingContext2D;
   private scene = document.createElement('canvas');
   private vp: Viewport = { scale: 1, cx: 0, cy: 0 };
+  private hoverId: number | null = null;
   private w = 0; private h = 0; private dpr = 1;
   constructor(
     private canvas: HTMLCanvasElement, private id: PaneId, private session: Session,
@@ -23,6 +26,12 @@ export class PaneCanvas {
       const p = toWorld(this.vp, e.clientX - r.left, e.clientY - r.top);
       onPick(pickCar(this.session.cars(this.id), p.x, p.y));
     });
+    canvas.addEventListener('mousemove', e => {
+      const r = canvas.getBoundingClientRect();
+      const p = toWorld(this.vp, e.clientX - r.left, e.clientY - r.top);
+      this.hoverId = pickCar(this.session.cars(this.id), p.x, p.y);
+    });
+    canvas.addEventListener('mouseleave', () => { this.hoverId = null; });
     this.resize();
   }
   private resize(): void {
@@ -43,7 +52,12 @@ export class PaneCanvas {
     ctx.drawImage(this.scene, 0, 0);
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     const views = this.session.cars(this.id);
+    // Hover shows for the hovered car, or for the selected car so keyboard users get it too.
+    const frame = buildDemoFrame(world, { showRadio: this.id === 'with', radioEvents: this.session.radio.recent(),
+      reducedMotion, hoverId: this.hoverId, selectedId });
+    drawDemoUnder(ctx, this.vp, frame);
     for (const car of views) drawCar(ctx, this.vp, car, car.id === selectedId);
+    drawDemoBadges(ctx, this.vp, frame);
     drawMarkers(ctx, this.vp, views, events(world, world.tick - 60), world.tick, { reducedMotion, nowMs });
   }
 }

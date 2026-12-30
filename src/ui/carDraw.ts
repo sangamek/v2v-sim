@@ -1,35 +1,48 @@
 import type { CarView, SimEvent } from '../core/index.js';
+import { CAR_LENGTH_M, CAR_WIDTH_M, HALO_COLOR, LIGHTS, connectedMarkers, styleFor } from './carStyle.js';
+import { tintFor } from './explainer.js';
 import { THEME } from './theme.js';
 import { toScreen, type Viewport } from './viewport.js';
 
 type Ctx = CanvasRenderingContext2D;
-const LEN = 4.5, WID = 1.8;
 
 /** Cars are drawn facing +x in local space; the canvas is y-down so the world heading is negated. */
 export function drawCar(ctx: Ctx, v: Viewport, car: CarView, selected: boolean): void {
   const p = toScreen(v, car.position.x, car.position.y), s = v.scale;
+  const { shape, paint } = styleFor(car.id), marks = connectedMarkers(car.connected);
   ctx.save();
   ctx.translate(p.x, p.y); ctx.rotate(-car.heading);
-  ctx.fillStyle = car.connected ? THEME.carConnected : THEME.carPlain;
-  ctx.strokeStyle = '#05080c'; ctx.lineWidth = 1;
-  roundRect(ctx, -LEN / 2 * s, -WID / 2 * s, LEN * s, WID * s, 0.5 * s);
-  ctx.fill(); ctx.stroke();
-  ctx.fillStyle = 'rgba(5,8,12,0.45)'; // windscreen
-  roundRect(ctx, 0.4 * s, -0.65 * s, 0.9 * s, 1.3 * s, 0.2 * s); ctx.fill();
+  if (marks.halo) { // thin halo just outside the footprint
+    ctx.strokeStyle = HALO_COLOR; ctx.lineWidth = Math.max(1.5, 0.16 * s);
+    roundRect(ctx, (-CAR_LENGTH_M / 2 - 0.25) * s, (-CAR_WIDTH_M / 2 - 0.25) * s,
+      (CAR_LENGTH_M + 0.5) * s, (CAR_WIDTH_M + 0.5) * s, 0.7 * s); ctx.stroke();
+  }
+  ctx.fillStyle = paint.color; ctx.strokeStyle = '#05080c'; ctx.lineWidth = 1;
+  poly(ctx, shape.body, s); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgba(5,8,12,0.55)'; // glass
+  poly(ctx, shape.cabin, s); ctx.fill();
   ctx.fillStyle = THEME.headlight;
-  for (const y of [-0.55, 0.55]) dot(ctx, 2.1 * s, y * s, 0.28 * s);
+  for (const y of [-LIGHTS.y, LIGHTS.y]) dot(ctx, LIGHTS.headX * s, y * s, LIGHTS.headR * s);
   ctx.fillStyle = car.braking ? THEME.carBrake : '#5a1f1f';
-  for (const y of [-0.6, 0.6]) dot(ctx, -2.1 * s, y * s, car.braking ? 0.34 * s : 0.24 * s);
-  if (car.connected) drawAntenna(ctx, s);
+  for (const y of [-LIGHTS.y, LIGHTS.y]) dot(ctx, LIGHTS.tailX * s, y * s, (car.braking ? LIGHTS.tailBrakeR : LIGHTS.tailR) * s);
+  if (marks.antenna) drawAntenna(ctx, s);
   ctx.restore();
+  ctx.font = '600 10px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.fillStyle = tintFor(car.id); ctx.fillText(`#${car.id}`, p.x + 2.4 * s, p.y + 1.2 * s);
   if (selected) {
     ctx.strokeStyle = THEME.warn; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(p.x, p.y, 3.4 * s, 0, Math.PI * 2); ctx.stroke();
   }
 }
+function poly(ctx: Ctx, points: readonly (readonly [number, number])[], s: number): void {
+  ctx.beginPath();
+  points.forEach(([x, y], i) => (i ? ctx.lineTo(x * s, -y * s) : ctx.moveTo(x * s, -y * s)));
+  ctx.closePath();
+}
 /** Antenna glyph: a roof ball with two radio arcs, so "connected" is not colour-only. */
 function drawAntenna(ctx: Ctx, s: number): void {
-  ctx.strokeStyle = '#ffffff'; ctx.fillStyle = '#ffffff'; ctx.lineWidth = Math.max(1, 0.12 * s);
+  ctx.fillStyle = '#05080c'; dot(ctx, -1.2 * s, 0, 0.42 * s); // dark backing so it reads on any paint
+  ctx.strokeStyle = HALO_COLOR; ctx.fillStyle = HALO_COLOR; ctx.lineWidth = Math.max(1, 0.12 * s);
   dot(ctx, -1.2 * s, 0, 0.3 * s);
   for (const r of [0.7, 1.1]) {
     ctx.beginPath(); ctx.arc(-1.2 * s, 0, r * s, -0.9, 0.9); ctx.stroke();
