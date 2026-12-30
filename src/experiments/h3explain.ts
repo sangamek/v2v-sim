@@ -37,8 +37,8 @@ export function h3Paragraphs(e: H3Evidence): string[] {
       `Message gaps (seed ${hi.seed}, ${hi.simS} s, 100% connected, 100 ms latency, density 12): the median gap between successive deliveries from one sender to one receiver was ${lo.medianGapS} s at ${lo.lossPct}% loss and ${hi.medianGapS} s at ${hi.lossPct}%. ` +
       `The 95th-percentile gap was ${lo.p95GapS} s at ${lo.lossPct}% and ${hi.p95GapS} s at ${hi.lossPct}%; the longest was ${hi.maxGapS} s at ${hi.lossPct}%. ` +
       `At ${hi.lossPct}% loss, ${pct(hi.shareOver05s)} of gaps exceeded ${hi.staleAfterS} s and ${pct(hi.shareOver10s)} exceeded ${hi.dropAfterS} s. ` +
-      `During a gap longer than X s, the newest message held from that sender had aged past X s (its age when the next one arrives is the gap plus the ${TRANSIT_S} s transit); ` +
-      `${hi.staleAfterS} s is the age at which the core widens the sender's window and ${hi.dropAfterS} s the age at which it drops the message. ` +
+      `During a gap longer than ${hi.staleAfterS} s, the newest message held from that sender grew older than ${hi.staleAfterS} s before the next one arrived (its age on arrival is the gap plus the ${TRANSIT_S} s transit). ` +
+      `The core widens the sender's window once a message is older than ${hi.staleAfterS} s and drops it once it is older than ${hi.dropAfterS} s. ` +
 `For comparison, the driver reaction delay is ${hi.reactionS} s.`,
       'This is consistent with loss thinning a 10 Hz stream without often silencing it: a receiver usually still held a recent message from a nearby sender. The measurements do not show why collisions are rare overall.',
     );

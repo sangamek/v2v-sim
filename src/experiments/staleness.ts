@@ -7,7 +7,7 @@ import { REACTION_TICKS } from '../core/sensing.js';
 export interface StalenessRow {
   lossPct: number; seed: number; simS: number; pairs: number; gaps: number;
   medianGapS: number; p95GapS: number; maxGapS: number;
-  /** Share of gaps longer than 0.5 s (a message that old widens the sender's window) and 1.0 s (it is dropped). */
+  /** Share of gaps longer than 0.5 s (a message older than 0.5 s widens the sender's window) and 1.0 s (older than 1.0 s is dropped). */
   shareOver05s: number; shareOver10s: number;
   reactionS: number; staleAfterS: number; dropAfterS: number;
 }

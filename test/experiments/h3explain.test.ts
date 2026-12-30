@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { h3Evidence, h3Paragraphs } from '../../src/experiments/h3explain.js';
+import { buildHtml } from '../../src/experiments/html.js';
+import { evaluateAll } from '../../src/experiments/hypotheses.js';
 import { collectGaps, gapStats, measureStaleness, percentile } from '../../src/experiments/staleness.js';
 import type { SimEvent } from '../../src/core/index.js';
 import { failAfterTerminate } from '../../src/experiments/workerPool.js';
@@ -36,17 +38,23 @@ describe('delivery gaps', () => {
 describe('H3 note', () => {
   it('states only measured figures and the other factors checked', () => {
     const stale = [0, 60].map(l => measureStaleness(l, 1001, 5));
-    const text = h3Paragraphs(h3Evidence(allSummary(), stale)).join('\n');
+    const summary = allSummary(), notes = h3Paragraphs(h3Evidence(summary, stale));
+    const text = notes.join('\n');
+    const page = buildHtml({ summary, hypotheses: evaluateAll([], summary), modelVersion: 'x', h3Notes: notes });
     expect(text).toContain('Measured (S2');
     expect(text).toContain(`${stale[1]!.p95GapS} s at 60%`);
     expect(text).toContain('consistent with');
     expect(text).toContain('25 m sensor');
-    expect(text).toContain('the newest message held from that sender had aged past X s');
+    expect(text).toContain('During a gap longer than 0.5 s, the newest message held from that sender grew older than 0.5 s before the next one arrived');
     expect(text).toContain('plus the 0.1 s transit');
-    expect(text).toContain('the age at which the core widens the sender');
+    expect(text).toContain("The core widens the sender's window once a message is older than 0.5 s and drops it once it is older than 1 s.");
     expect(text).toContain('consistent with, not proof of, loss adding little');
     expect(text).not.toContain('so there is little');
     expect(text).not.toContain('a message that old');
+    expect(text).not.toContain('X s');
+    expect(text).not.toContain('the age at which');
+    expect(page).not.toContain('X s');
+    expect(page).not.toContain('the age at which');
     expect(text).toContain('S1, 0% connected');
   });
   it('counts zero-collision levels from raw run totals, not the rounded rate', () => {
