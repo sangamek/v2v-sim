@@ -1,14 +1,19 @@
 import {
-  cars, counters, createWorld, events, step, type CarView, type CountersView, type SimConfig, type World,
+  cars, counters, createWorld, events, snapshot, step, type WorldSnapshot, type CarView, type CountersView, type SimConfig, type World,
 } from '../core/index.js';
 import { paneConfigs } from './config.js';
 import { PaneSeries } from './sparkline.js';
+import { CollisionWatch, SnapshotRing } from './history.js';
+import { RadioLog } from './radioViz.js';
 
 export type PaneId = 'without' | 'with';
 export const PANE_IDS: readonly PaneId[] = ['without', 'with'];
 export const PANE_TITLES: Record<PaneId, string> = { without: 'Without V2V', with: 'With V2V' };
 
-export interface Pane { id: PaneId; world: World; series: PaneSeries }
+export interface Pane {
+  id: PaneId; world: World; series: PaneSeries; history: SnapshotRing<WorldSnapshot>; watch: CollisionWatch;
+}
+export interface CollisionStop { pane: PaneId; tick: number }
 /** Both worlds, stepped in lockstep. Rendering reads only through the core's public selectors. */
 export class Session {
   panes!: Record<PaneId, Pane>;
@@ -16,25 +21,42 @@ export class Session {
   config!: SimConfig;
   /** True once the core has emitted any `detected` event, so "sensor sees" is known rather than unknown. */
   sawDetected = false;
+  /** Radio events of the With V2V pane for the last 0.5 s, fed once per tick. */
+  radio = new RadioLog();
+  /** Set when `advance` stopped on a new collision (auto-pause); cleared by the next `advance`. */
+  collision: CollisionStop | null = null;
   constructor(config: SimConfig, seed: number) { this.reset(config, seed); }
 
   /** Recreate both worlds from the config and seed. */
   reset(config: SimConfig, seed: number): void {
     const cfg = paneConfigs(config, seed);
     this.config = config; this.seed = seed; this.sawDetected = false;
-    this.panes = {
-      without: { id: 'without', world: createWorld(cfg.without, seed), series: new PaneSeries() },
-      with: { id: 'with', world: createWorld(cfg.with, seed), series: new PaneSeries() },
+    this.collision = null; this.radio.clear();
+    const pane = (id: PaneId, c: SimConfig): Pane => {
+      const p: Pane = { id, world: createWorld(c, seed), series: new PaneSeries(), history: new SnapshotRing(),
+        watch: new CollisionWatch() };
+      p.history.offer(0, () => snapshot(p.world));
+      return p;
     };
+    this.panes = { without: pane('without', cfg.without), with: pane('with', cfg.with) };
   }
   get tick(): number { return this.panes.with.world.tick; }
-  /** Advance both worlds by `n` ticks. */
+  /**
+   * Advance both worlds by up to `n` ticks, in lockstep. Stops after the first tick in which either pane records a
+   * new collision (`this.collision` is then set) so the view can auto-pause on that exact state.
+   */
   advance(n: number): void {
-    for (let i = 0; i < n; i++) {
+    this.collision = null;
+    for (let i = 0; i < n && this.collision === null; i++) {
       for (const id of PANE_IDS) {
         const pane = this.panes[id];
         step(pane.world);
         pane.series.sample(pane.world.tick, () => counters(pane.world));
+        pane.history.offer(pane.world.tick, () => snapshot(pane.world));
+        if (id === 'with') this.radio.add(pane.world.tick, events(pane.world, pane.world.tick - 1));
+        if (pane.watch.update(pane.world.collisionCounts.total)) {
+          this.collision = this.collision ?? { pane: id, tick: pane.world.tick - 1 };
+        }
       }
       if (!this.sawDetected) this.sawDetected = this.hasDetected();
     }

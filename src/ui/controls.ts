@@ -10,7 +10,8 @@ export const byId = <T extends HTMLElement>(id: string): T => {
 };
 
 /** Builds the five labelled sliders and returns a reader for their current values. */
-export function buildSliders(root: HTMLElement, hint: HTMLElement): () => SimConfig {
+export type SliderReader = (() => SimConfig) & { write: (config: SimConfig) => void };
+export function buildSliders(root: HTMLElement, hint: HTMLElement): SliderReader {
   const inputs = new Map<SliderDef['key'], HTMLInputElement>();
   hint.textContent = APPLY_NOTE;
   for (const def of SLIDERS) {
@@ -27,12 +28,18 @@ export function buildSliders(root: HTMLElement, hint: HTMLElement): () => SimCon
     const note = document.createElement('p'); note.className = 'hint'; note.id = `hint-${def.key}`;
     note.textContent = def.hint; input.setAttribute('aria-describedby', note.id);
     input.addEventListener('input', show);
+    input.addEventListener('v2v-sync', show);
     show(); wrap.append(label, input, note); root.append(wrap); inputs.set(def.key, input);
   }
-  return () => ({
+  const read = (): SimConfig => ({
     ...DEFAULT_CONFIG,
     ...Object.fromEntries([...inputs].map(([key, input]) => [key, Number(input.value)])),
   });
+  /** Puts a scenario's settings on the sliders so what the panes run is what the sliders show. */
+  const write = (config: SimConfig): void => {
+    for (const [key, input] of inputs) { input.value = String(config[key]); input.dispatchEvent(new Event('v2v-sync')); }
+  };
+  return Object.assign(read, { write });
 }
 
 export function buildSpeedButtons(root: HTMLElement, onSpeed: (s: Speed) => void): (s: Speed) => void {

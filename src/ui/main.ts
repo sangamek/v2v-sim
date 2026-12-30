@@ -9,6 +9,7 @@ import { TimeController } from './timeControl.js';
 import { counterText, formatSimTime } from './format.js';
 import { SidePanel } from './sidePanel.js';
 import { DEFAULT_CONFIG } from './config.js';
+import { Demo } from './demo.js';
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const readConfig = buildSliders(byId('sliders'), byId('hint'));
@@ -37,10 +38,14 @@ const refreshTimeUi = (): void => {
   markSpeed(time.speed);
 };
 const markSpeed = buildSpeedButtons(byId('speeds'), speed => { time.setSpeed(speed); refreshTimeUi(); });
+const demo = new Demo(session, time, readConfig, {
+  onTimeChange: () => refreshTimeUi(), clearSelection: () => side.select(null), seed: DEFAULT_SEED,
+});
 const doReset = (): void => {
-  session.reset(readConfig(), DEFAULT_SEED); time.reset(); side.select(null);
+  demo.clear(); session.reset(readConfig(), DEFAULT_SEED); byId('seed').textContent = String(DEFAULT_SEED);
+  time.reset(); side.select(null);
 };
-const doStep = (): void => session.advance(time.stepOnce());
+const doStep = (): void => { if (!demo.replaying) session.advance(time.stepOnce()); };
 playButton.addEventListener('click', () => { time.togglePause(); refreshTimeUi(); });
 byId('step').addEventListener('click', doStep);
 byId('reset').addEventListener('click', doReset);
@@ -64,9 +69,14 @@ const counterEls = Object.fromEntries(PANE_IDS.map(id => [id, byId(`counters-${i
 const clock = byId('clock'), liveRegion = byId('live');
 let last = performance.now();
 function frame(now: number): void {
-  const n = time.advance((now - last) / 1000);
+  const dt = (now - last) / 1000;
   last = now;
-  if (n > 0) session.advance(n);
+  if (demo.replaying) demo.advanceReplay(dt);
+  else {
+    const n = time.advance(dt);
+    if (n > 0) session.advance(n);
+  }
+  demo.afterFrame();
   const summary: string[] = [];
   for (const id of PANE_IDS) {
     const text = counterText(session.counters(id));

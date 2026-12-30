@@ -10,24 +10,20 @@
   <a class="skip" href="#panes">Skip to simulation</a>
   <header class="topbar">
     <h1>V2V intersection simulator</h1>
-    <span class="tour-wrap" title="Coming soon">
-      <button id="tour" type="button" aria-disabled="true" aria-describedby="tour-note">Start tour</button>
-      <span id="tour-note" class="sr-only">Coming soon</span>
-    </span>
+    <button id="tour" type="button" aria-haspopup="dialog">Start tour</button>
     <label class="scenario">Scenario
       <select id="scenario" aria-label="Scenario"><option value="free-play">Free play</option></select>
     </label>
-    <a id="results-link" class="results" href="#results">Results</a>
   </header>
   <main class="layout">
     <section id="panes" class="panes" aria-label="Side-by-side simulation panes">
-      <section class="pane" aria-labelledby="title-without">
+      <section class="pane" id="pane-without" aria-labelledby="title-without">
         <h2 id="title-without">Without V2V</h2>
         <p class="counters" id="counters-without"></p>
         <div class="canvas-wrap"><canvas id="canvas-without" tabindex="0"
           aria-label="Without V2V: top-down intersection. Click a car to inspect it."></canvas></div>
       </section>
-      <section class="pane" aria-labelledby="title-with">
+      <section class="pane" id="pane-with" aria-labelledby="title-with">
         <h2 id="title-with">With V2V</h2>
         <p class="counters" id="counters-with"></p>
         <div class="canvas-wrap"><canvas id="canvas-with" tabindex="0"
@@ -44,6 +40,8 @@
         <p class="legend"><span class="key without"></span>Without V2V <span class="key with"></span>With V2V</p>
         <div id="sparks"></div>
       </section>
+      <section class="card" id="trace-card" hidden><h2>Replay trace</h2>
+        <p class="hint">Events of the replay, annotated as they happen.</p><ol id="trace"></ol></section>
       <section class="card" id="inspector" aria-live="off"><h2>Inspector</h2>
         <p class="hint" id="inspector-empty">Click a car in either pane.</p>
         <p class="hint">Keyboard: focus a pane, then ] next car, [ previous car, Esc close.</p>
@@ -52,6 +50,24 @@
       </section>
     </aside>
   </main>
+  <div id="collision-bar" class="alert" hidden>
+    <span id="collision-text"></span>
+    <button id="replay" type="button">Instant replay</button>
+  </div>
+  <div id="tour-dialog" class="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title"
+    aria-describedby="tour-caption" hidden>
+    <p class="hint" id="tour-step"></p>
+    <h2 id="tour-title"></h2>
+    <p id="tour-caption"></p>
+    <p class="watch-text"><strong>Watch this:</strong> <span id="tour-watch"></span></p>
+    <div class="tour-buttons">
+      <button id="tour-back" type="button">Back</button>
+      <button id="tour-next" type="button">Next</button>
+      <button id="tour-play" type="button">Pause</button>
+      <button id="tour-replay" type="button" hidden>Instant replay</button>
+      <button id="tour-skip" type="button">Skip tour</button>
+    </div>
+  </div>
   <nav class="bottombar" aria-label="Time controls">
     <button id="play" type="button" aria-keyshortcuts="Space">Pause</button>
     <div id="speeds" role="group" aria-label="Speed"></div>
@@ -60,6 +76,7 @@
     <span class="clock">Sim time <strong id="clock">0:00</strong></span>
     <span class="keys">Keys: Space play/pause · 1–5 speed · → step · R reset</span>
   </nav>
+  <div id="demo-live" class="sr-only" role="status" aria-live="polite"></div>
   <div id="live" class="sr-only" role="status" aria-live="polite"></div>
   <div id="select-live" class="sr-only" role="status" aria-live="polite"></div>
   <footer>Simulation of a simplified model. Not a safety claim about real vehicles.</footer>

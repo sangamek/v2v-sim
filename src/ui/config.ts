@@ -25,9 +25,10 @@ export const APPLY_NOTE = 'Slider changes apply on the next reset (R). Both pane
 export interface PaneConfigs { without: SimConfig; with: SimConfig; seed: number }
 /** Both panes get identical traffic and settings; only connectedPct differs (left forced to 0). */
 export function paneConfigs(config: SimConfig, seed: number): PaneConfigs {
-  const copy = (connectedPct: number): SimConfig => ({
+  const copy = (connectedPct: number, withV2v: boolean): SimConfig => ({
     ...config, connectedPct,
-    ...(config.spawnSchedule ? { spawnSchedule: config.spawnSchedule.map(e => ({ ...e })) } : {}),
+    // Scripted entries carry their own flag, so the left pane clears it as the scenario runner does.
+    ...(config.spawnSchedule ? { spawnSchedule: config.spawnSchedule.map(e => ({ ...e, connected: withV2v && e.connected })) } : {}),
   });
-  return { without: copy(0), with: copy(config.connectedPct), seed };
+  return { without: copy(0, false), with: copy(config.connectedPct, true), seed };
 }

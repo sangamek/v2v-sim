@@ -12,11 +12,11 @@ body { background: var(--bg); color: var(--text); display: flex; flex-direction:
 :focus-visible { outline: 3px solid var(--warn); outline-offset: 2px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .skip { position: absolute; left: -999px; } .skip:focus { left: 8px; top: 8px; background: var(--panel); padding: 6px; }
-button, select, a.results {
+button, select {
   background: var(--panel-alt); color: var(--text); border: 1px solid var(--border);
   border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; text-decoration: none;
 }
-button:hover:not(:disabled):not([aria-disabled="true"]), a.results:hover { border-color: var(--accent); }
+button:hover:not(:disabled):not([aria-disabled="true"]) { border-color: var(--accent); }
 button:disabled, button[aria-disabled="true"] { color: var(--muted); cursor: not-allowed; opacity: .75; }
 button[aria-pressed="true"] { background: #21436b; border-color: var(--accent); }
 .topbar { display: flex; gap: 16px; align-items: center; padding: 8px 16px; background: var(--panel);
@@ -66,4 +66,21 @@ footer { padding: 6px 16px; text-align: center; color: var(--muted); font-size: 
   .panes { grid-template-columns: 1fr; }
   .canvas-wrap { flex: none; width: min(100%, 560px); aspect-ratio: 1; margin: 0 auto; }
   .side { overflow: visible; }
+}
+
+/* Demo layer */
+.alert { display: flex; gap: 12px; align-items: center; padding: 8px 16px; background: #3a1d1d;
+  border-top: 2px solid var(--danger, #ff8f8f); color: var(--text); }
+.pane.flash { outline: 3px solid #ff8f8f; animation: flash 0.6s ease-out 2; }
+@keyframes flash { 0% { outline-color: #ff8f8f; background: #4a2222; } 100% { outline-color: #ff8f8f; background: var(--panel); } }
+.tour { position: fixed; right: 20px; bottom: 70px; width: min(420px, calc(100vw - 40px)); z-index: 10;
+  background: var(--panel); border: 2px solid var(--accent); border-radius: 10px; padding: 12px 16px; }
+.tour h2 { font-size: 17px; margin: 2px 0 6px; } .tour p { margin: 4px 0; }
+.tour-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.watch-this { outline: 3px dashed var(--warn); outline-offset: 3px; position: relative; }
+.watch-this::after { content: "Watch this"; position: absolute; top: -12px; right: 10px; background: #0b1016;
+  color: var(--warn); border: 1px solid var(--warn); border-radius: 4px; padding: 0 6px; font-size: 12px; font-weight: 600; z-index: 5; }
+#trace { margin: 0; padding-left: 18px; max-height: 220px; overflow-y: auto; font-size: 13px; }
+@media (prefers-reduced-motion: reduce) {
+  .pane.flash { animation: none; background: #4a2222; }
 }

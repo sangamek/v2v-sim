@@ -3,7 +3,7 @@ export const THEME = {
   text: '#e6edf3', muted: '#a7b4c2', accent: '#6cb6ff', danger: '#ff8f8f', warn: '#ffd166',
   asphalt: '#232a33', asphaltBox: '#2a323d', lane: '#c9d1d9', stop: '#e6edf3', crosswalk: '#9aa7b4',
   ground: '#10161d', roof: '#1b2530', roofEdge: '#2a3646',
-  carConnected: '#4aa3ff', carPlain: '#8b949e', carBrake: '#ff4d4d', headlight: '#fff3b0',
+  carBrake: '#ff4d4d', headlight: '#fff3b0',
 } as const;
 export type ThemeKey = keyof typeof THEME;
 /** Foreground/background pairs that carry text and must reach 4.5:1. */
