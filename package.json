@@ -8,9 +8,11 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit -p tsconfig.ui.json && vite build",
     "test": "vitest run",
+    "experiment": "tsx src/experiments/run.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.ui.json"
   },
   "devDependencies": {
+    "tsx": "^4.23.18",
     "typescript": "^5.9.3",
     "vite": "^7.2.2",
     "vitest": "^4.0.8"
