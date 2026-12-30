@@ -16,7 +16,7 @@ export const SLIDERS: readonly SliderDef[] = [
   { key: 'latencyMs', label: 'Latency', min: 0, max: 1000, step: 10, unit: ' ms',
     hint: 'Latency: how long a message takes to travel between cars' },
   { key: 'densityPerMin', label: 'Traffic density', min: 2, max: 30, step: 1, unit: ' cars/min',
-    hint: 'Traffic density: how many cars arrive each minute, across all four roads' },
+    hint: 'Traffic density: how many cars arrive each minute on each road' },
   { key: 'sensorRangeM', label: 'Sensor range', min: 10, max: 60, step: 1, unit: ' m',
     hint: 'Sensor range: how far a car can see another car without any message' },
 ];

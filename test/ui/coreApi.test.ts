@@ -9,7 +9,12 @@ const importRe = /import\s+(?:type\s+)?(?:\{([^}]*)\}|[^'"]*?)\s*from\s*['"]([^'
 export function coreImportProblems(source: string): string[] {
   const problems: string[] = [];
   // Every other way to name a core module (re-export, dynamic or side-effect import) is rejected, index excepted.
-  const anyRe = /(?:from|import)\s*\(?\s*['"]([^'"]*core[^'"]*)['"]/g;
+  const anyRe = /(?:from|import)\s*\(?\s*['"`]([^'"`]*core[^'"`]*)['"`]/g;
+  // import.meta.glob (also globEager) names modules by pattern, so any core path in its arguments is rejected.
+  const globRe = /import\.meta\.glob(?:Eager)?\s*(?:<[^>]*>)?\s*\(([^)]*)\)/g;
+  for (const m of source.matchAll(globRe)) {
+    if (/core/.test(m[1]!)) problems.push(`import.meta.glob: ${m[1]!.trim()}`);
+  }
   const rest = source.replace(importRe, whole => whole.replace(/['"][^'"]*['"]/, "''"));
   for (const m of rest.matchAll(anyRe)) {
     if (!/\/core\/index(?:\.js)?$/.test(m[1]!)) problems.push(`${m[1]}: not a plain named import`);
@@ -47,5 +52,20 @@ describe('view uses only the core public API', () => {
       expect(coreImportProblems(src), src).not.toEqual([]);
     }
     expect(coreImportProblems("import type { World } from '../core/index.js';")).toEqual([]);
+  });
+  it('rejects backtick dynamic imports and import.meta.glob of a core path', () => {
+    for (const src of ["const m = await import(`../core/world.js`);", "const m = import( `../core/v2v.js` );",
+      "const g = import.meta.glob('../core/*.ts');", 'const g = import.meta.glob("../core/**/*.ts", { eager: true });',
+      "const g = import.meta.glob(`../core/world.ts`);", "const g = import.meta.glob(['../ui/*.ts', '../core/*.ts']);",
+      "const g = import.meta.glob<string>('../../src/core/**/*.ts', { query: '?raw' });"]) {
+      expect(coreImportProblems(src), src).not.toEqual([]);
+    }
+  });
+  it('still allows dynamic imports and globs that do not name the core', () => {
+    for (const src of ["const m = await import(`./theme.js`);", "const m = await import('./theme.js');",
+      "const g = import.meta.glob('./*.ts');", "const g = import.meta.glob(`../ui/**/*.ts`, { eager: true });",
+      "import { RADIO_RANGE_M } from '../core/v2v.js';"]) {
+      expect(coreImportProblems(src), src).toEqual([]);
+    }
   });
 });

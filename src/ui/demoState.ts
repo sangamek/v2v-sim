@@ -13,6 +13,11 @@ export const playLabel = (paused: boolean): string => (paused ? 'Play' : 'Pause'
 /** Reports each stop once. A replay leaves the stop in place, so its tick stays handled and is not announced again. */
 export class CollisionTracker {
   private handled: number | null = null;
+  private count = 0;
+  /** Number for the next collision message; matches the pane counter because both restart on a clear. */
+  nextNumber(): number { return ++this.count; }
+  /** Reset, scene change or tour step: forget the handled stop and restart the numbering. */
+  reset(): void { this.handled = null; this.count = 0; }
   /** The panes to flash and announce for a stop seen now (empty when it was already handled). */
   observe(stop: CollisionStop | null): PaneId[] {
     if (!stop) { this.handled = null; return []; }
@@ -28,8 +33,8 @@ export class Announcer {
   private lastSaid = '';
   private throttle = new LiveThrottle();
   say(text: string): void { this.queue.push(text); }
-  /** Drops what is waiting (reset or scene change), so old news is not read out over a new run. */
-  clear(): void { this.queue = []; }
+  /** Drops what is waiting (reset or scene change), so old news is not read out over a new run, and forgets the last text so the same words can be said again. */
+  clear(): void { this.queue = []; this.lastSaid = ''; this.throttle.reset(); }
   /** Text to put in the live region now, or null. Call every frame. */
   next(nowMs: number): string | null {
     while (this.queue[0] === this.lastSaid) this.queue.shift(); // repeating the same words adds nothing
