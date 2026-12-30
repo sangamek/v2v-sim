@@ -2,28 +2,35 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>v2v-sim experiment results</title><style>body{background:#0b1016;color:#e6edf3;font:16px/1.5 system-ui,sans-serif;margin:0;padding:24px;max-width:1100px;margin-inline:auto}
 h1,h2{font-weight:600}a{color:#6cb6ff}.note{background:#141c26;border:1px solid #2c3a4d;padding:12px 16px;border-radius:8px}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}.card{background:#141c26;border:1px solid #2c3a4d;border-radius:8px;padding:12px 16px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}.card{min-width:0;background:#141c26;border:1px solid #2c3a4d;border-radius:8px;padding:12px 16px}
 .supported{color:#6cb6ff}.refuted{color:#ff8f8f}.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px}
 figure{margin:0;background:#141c26;border:1px solid #2c3a4d;border-radius:8px;padding:12px}figcaption{color:#a7b4c2;font-size:14px}
-.chart{width:100%;height:auto}code{color:#ffd166}dl{margin:0}dt{color:#a7b4c2}dd{margin:0 0 6px}</style></head><body>
+.chart{width:100%;height:auto}code{color:#ffd166}dl{margin:0}dt{color:#a7b4c2}dd{margin:0 0 6px;overflow-wrap:anywhere}.explain{border-left:3px solid #6cb6ff;padding-left:10px;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%;font-size:14px}caption{text-align:left;color:#a7b4c2}th,td{border:1px solid #2c3a4d;padding:2px 6px;text-align:right}</style></head><body>
 <h1>v2v-sim experiment results</h1>
 <p class="note">Simulation of a simplified model. Not a safety claim about real vehicles. Model version (git SHA of the core): <code>d4bfa09</code>.
 Each point is 20 seeds of 300 simulated seconds after 30 s of warm-up. Intervals are 95% percentile bootstrap CIs.</p>
 <h2>Hypotheses</h2><div class="cards"><article class="card" id="H1"><h3>H1: <span class="supported">supported</span></h3>
 <p>Every P0 run (100% connected, 0% loss, 0 ms, densities 6, 12, 20) has 0 collisions.</p><p>All P0 runs have 0 collisions.</p>
-<dl><dt>runs</dt><dd>60</dd><dt>runsWithCollisions</dt><dd>0</dd><dt>totalCollisions</dt><dd>0</dd></dl></article>
+<dl><dt>runs</dt><dd>60</dd><dt>runsWithCollisions</dt><dd>0</dd><dt>totalCollisions</dt><dd>0</dd></dl>
+</article>
 <article class="card" id="H2"><h3>H2: <span class="supported">supported</span></h3>
 <p>CIs of collisions per 1000 cars at 0% and 100% connected do not overlap (touching counts as overlap) and Spearman rho(connected %, mean rate) &lt;= -0.8 over S1.</p><p>rho=-0.809090909091 (need &lt;= -0.8); CIs at 0% and 100% do not overlap.</p>
-<dl><dt>rho</dt><dd>-0.8091</dd><dt>ci0</dt><dd>{&quot;mean&quot;:1.4219516515080104,&quot;lo&quot;:0.22831050228310498,&quot;hi&quot;:2.89380108247016}</dd><dt>ci100</dt><dd>{&quot;mean&quot;:0,&quot;lo&quot;:0,&quot;hi&quot;:0}</dd><dt>cisDisjoint</dt><dd>true</dd></dl></article>
+<dl><dt>rho</dt><dd>-0.8091</dd><dt>ci0</dt><dd>1.42 [0.23, 2.89]</dd><dt>ci100</dt><dd>0 [0, 0]</dd><dt>cisDisjoint</dt><dd>true</dd></dl>
+</article>
 <article class="card" id="H3"><h3>H3: <span class="refuted">refuted</span></h3>
 <p>Spearman rho(loss %, mean rate) &gt;= 0.8 over S2, and CIs at 0% and 60% loss do not overlap (touching counts as overlap).</p><p>rho=0.204124145232 (need &gt;= 0.8); CIs at 0% and 60% loss overlap or touch.</p>
-<dl><dt>rho</dt><dd>0.2041</dd><dt>ci0</dt><dd>{&quot;mean&quot;:0,&quot;lo&quot;:0,&quot;hi&quot;:0}</dd><dt>ci60</dt><dd>{&quot;mean&quot;:0,&quot;lo&quot;:0,&quot;hi&quot;:0}</dd><dt>cisDisjoint</dt><dd>false</dd></dl></article>
+<dl><dt>rho</dt><dd>0.2041</dd><dt>ci0</dt><dd>0 [0, 0]</dd><dt>ci60</dt><dd>0 [0, 0]</dd><dt>cisDisjoint</dt><dd>false</dd></dl>
+<p class="explain">Measured (S2, 20 seeds per level, collisions per 1000 cars) at 0%, 5%, 10%, 20%, 30%, 40%, 60% loss: 0, 0, 0, 0, 0.25, 0, 0. 6 of 7 loss levels had no collision in any seed. Near-misses per 1000 cars: 74.94, 75.9, 68.58, 72.43, 64.71, 74.75, 73.05.</p><p class="explain">Message gaps (seed 1001, 120 s, 100% connected, 100 ms latency, density 12): the median gap between successive deliveries from one sender to one receiver was 0.1 s at 0% loss and 0.2 s at 60%. The 95th-percentile gap was 0.1 s at 0% and 0.6 s at 60%; the longest was 2.1 s at 60%. At 60% loss, 7.5% of gaps exceeded 0.5 s (a message that old widens the sender&#39;s window) and 0.5% exceeded 1 s (a message that old is dropped). For comparison, the driver reaction delay is 0.3 s.</p><p class="explain">This is consistent with loss thinning a 10 Hz stream without often silencing it: a receiver usually still held a recent message from a nearby sender. The measurements do not show why collisions are rare overall.</p><p class="explain">Other factors checked: with no V2V at all (S1, 0% connected) the model gives 1.42 collisions per 1000 cars, so there is little for loss to add. The 25 m sensor also covers cars with no message: at 0% connected (S5), collisions per 1000 cars at 10 m, 15 m, 25 m, 40 m, 60 m were 52.29, 6.63, 1.42, 1.19, 1.73.</p></article>
 <article class="card" id="H4"><h3>H4: <span class="supported">supported</span></h3>
 <p>Report the lowest S3 latency whose 95% CI lower bound is above 0; supported if one exists.</p><p>Lowest latency with CI lower bound above 0: 1000 ms.</p>
-<dl><dt>threshold_ms</dt><dd>1000</dd></dl></article>
+<dl><dt>threshold_ms</dt><dd>1000</dd></dl><table><caption>Collisions per 1000 cars by latency (95% CI). The largest latency swept is 1000 ms.</caption>
+<thead><tr><th scope="col">Latency (ms)</th><th scope="col">Mean</th><th scope="col">CI lower bound</th><th scope="col">CI upper bound</th></tr></thead>
+<tbody><tr><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>50</td><td>0</td><td>0</td><td>0</td></tr><tr><td>100</td><td>0</td><td>0</td><td>0</td></tr><tr><td>200</td><td>0.31</td><td>0</td><td>0.94</td></tr><tr><td>300</td><td>0</td><td>0</td><td>0</td></tr><tr><td>500</td><td>1.19</td><td>0</td><td>2.68</td></tr><tr><td>1000</td><td>1.48</td><td>0.28</td><td>3.01</td></tr></tbody></table>
+</article>
 <article class="card" id="H5"><h3>H5: <span class="supported">supported</span></h3>
 <p>Over S1 at 20-80% connected, pooled share of collisions with at least one unconnected car is above the collision-weighted expected share of car pairs with one, 1-(p/100)^2.</p><p>collision share 1.0000 vs pair share 0.7752.</p>
-<dl><dt>totalCollisions</dt><dd>33</dd><dt>collisionShare</dt><dd>1</dd><dt>pairShare</dt><dd>0.7752</dd></dl></article></div>
+<dl><dt>totalCollisions</dt><dd>33</dd><dt>collisionShare</dt><dd>1</dd><dt>pairShare</dt><dd>0.7752</dd></dl>
+</article></div>
 <h2>Collisions per 1000 cars by sweep</h2><div class="charts"><figure><svg viewBox="0 0 560 300" role="img" aria-labelledby="s1-t s1-d" class="chart">
 <title id="s1-t">S1: connected share</title><desc id="s1-d">S1: connected share: mean collisions per 1000 cars with 95% interval for 0 is 1.42 (0.23 to 2.89); 10 is 1.38 (0.21 to 2.85); 20 is 1.38 (0.22 to 2.76); 30 is 1.63 (0.44 to 3.17); 40 is 1.63 (0.66 to 2.89); 50 is 0.73 (0 to 1.98); 60 is 0.97 (0 to 2.23); 70 is 1 (0 to 2.3); 80 is 0.5 (0 to 1.25); 90 is 0.51 (0 to 1.27); 100 is 0 (0 to 0).</desc>
 <line x1="64" x2="544" y1="252" y2="252" stroke="#2c3a4d"/><text x="58" y="256" text-anchor="end" fill="#a7b4c2" font-size="12">0</text>
@@ -46,7 +53,7 @@ Each point is 20 seeds of 300 simulated seconds after 30 s of warm-up. Intervals
 <circle cx="544" cy="252" r="3.5" fill="#6cb6ff"/><text x="544" y="268" text-anchor="middle" fill="#a7b4c2" font-size="12">100</text>
 <text x="304" y="292" text-anchor="middle" fill="#e6edf3" font-size="13">Connected share (%)</text>
 <text transform="translate(14 134) rotate(-90)" text-anchor="middle" fill="#e6edf3" font-size="13">Collisions per 1000 cars</text>
-</svg><figcaption>S1: connected share. Line: mean; band: 95% bootstrap CI.</figcaption></figure>
+</svg><figcaption>S1: connected share. Line: mean; band: 95% bootstrap CI. Points are evenly spaced, not drawn to scale.</figcaption></figure>
 <figure><svg viewBox="0 0 560 300" role="img" aria-labelledby="s2-t s2-d" class="chart">
 <title id="s2-t">S2: packet loss at 100% connected</title><desc id="s2-d">S2: packet loss at 100% connected: mean collisions per 1000 cars with 95% interval for 0 is 0 (0 to 0); 5 is 0 (0 to 0); 10 is 0 (0 to 0); 20 is 0 (0 to 0); 30 is 0.25 (0 to 0.75); 40 is 0 (0 to 0); 60 is 0 (0 to 0).</desc>
 <line x1="64" x2="544" y1="252" y2="252" stroke="#2c3a4d"/><text x="58" y="256" text-anchor="end" fill="#a7b4c2" font-size="12">0</text>
@@ -65,7 +72,7 @@ Each point is 20 seeds of 300 simulated seconds after 30 s of warm-up. Intervals
 <circle cx="544" cy="252" r="3.5" fill="#6cb6ff"/><text x="544" y="268" text-anchor="middle" fill="#a7b4c2" font-size="12">60</text>
 <text x="304" y="292" text-anchor="middle" fill="#e6edf3" font-size="13">Packet loss (%)</text>
 <text transform="translate(14 134) rotate(-90)" text-anchor="middle" fill="#e6edf3" font-size="13">Collisions per 1000 cars</text>
-</svg><figcaption>S2: packet loss at 100% connected. Line: mean; band: 95% bootstrap CI.</figcaption></figure>
+</svg><figcaption>S2: packet loss at 100% connected. Line: mean; band: 95% bootstrap CI. Points are evenly spaced, not drawn to scale.</figcaption></figure>
 <figure><svg viewBox="0 0 560 300" role="img" aria-labelledby="s3-t s3-d" class="chart">
 <title id="s3-t">S3: latency at 100% connected</title><desc id="s3-d">S3: latency at 100% connected: mean collisions per 1000 cars with 95% interval for 0 is 0 (0 to 0); 50 is 0 (0 to 0); 100 is 0 (0 to 0); 200 is 0.31 (0 to 0.94); 300 is 0 (0 to 0); 500 is 1.19 (0 to 2.68); 1000 is 1.48 (0.28 to 3.01).</desc>
 <line x1="64" x2="544" y1="252" y2="252" stroke="#2c3a4d"/><text x="58" y="256" text-anchor="end" fill="#a7b4c2" font-size="12">0</text>
@@ -84,7 +91,7 @@ Each point is 20 seeds of 300 simulated seconds after 30 s of warm-up. Intervals
 <circle cx="544" cy="181.93" r="3.5" fill="#6cb6ff"/><text x="544" y="268" text-anchor="middle" fill="#a7b4c2" font-size="12">1000</text>
 <text x="304" y="292" text-anchor="middle" fill="#e6edf3" font-size="13">Latency (ms)</text>
 <text transform="translate(14 134) rotate(-90)" text-anchor="middle" fill="#e6edf3" font-size="13">Collisions per 1000 cars</text>
-</svg><figcaption>S3: latency at 100% connected. Line: mean; band: 95% bootstrap CI.</figcaption></figure>
+</svg><figcaption>S3: latency at 100% connected. Line: mean; band: 95% bootstrap CI. Points are evenly spaced, not drawn to scale.</figcaption></figure>
 <figure><svg viewBox="0 0 560 300" role="img" aria-labelledby="s4-t s4-d" class="chart">
 <title id="s4-t">S4: density</title><desc id="s4-d">S4: density: mean collisions per 1000 cars with 95% interval for 2 is 0 (0 to 0); 6 is 0 (0 to 0); 12 is 0 (0 to 0); 20 is 0 (0 to 0); 30 is 0.28 (0 to 0.83).</desc>
 <line x1="64" x2="544" y1="252" y2="252" stroke="#2c3a4d"/><text x="58" y="256" text-anchor="end" fill="#a7b4c2" font-size="12">0</text>
@@ -101,7 +108,7 @@ Each point is 20 seeds of 300 simulated seconds after 30 s of warm-up. Intervals
 <circle cx="544" cy="186.44" r="3.5" fill="#6cb6ff"/><text x="544" y="268" text-anchor="middle" fill="#a7b4c2" font-size="12">30</text>
 <text x="304" y="292" text-anchor="middle" fill="#e6edf3" font-size="13">Density (cars per minute per approach)</text>
 <text transform="translate(14 134) rotate(-90)" text-anchor="middle" fill="#e6edf3" font-size="13">Collisions per 1000 cars</text>
-</svg><figcaption>S4: density. Line: mean; band: 95% bootstrap CI.</figcaption></figure>
+</svg><figcaption>S4: density. Line: mean; band: 95% bootstrap CI. Points are evenly spaced, not drawn to scale.</figcaption></figure>
 <figure><svg viewBox="0 0 560 300" role="img" aria-labelledby="s5-t s5-d" class="chart">
 <title id="s5-t">S5: sensor range at 0% connected</title><desc id="s5-d">S5: sensor range at 0% connected: mean collisions per 1000 cars with 95% interval for 10 is 52.29 (39.25 to 66.94); 15 is 6.63 (3.47 to 10.8); 25 is 1.42 (0.23 to 2.84); 40 is 1.19 (0.22 to 2.52); 60 is 1.73 (0.24 to 4.05).</desc>
 <line x1="64" x2="544" y1="252" y2="252" stroke="#2c3a4d"/><text x="58" y="256" text-anchor="end" fill="#a7b4c2" font-size="12">0</text>
@@ -118,7 +125,7 @@ Each point is 20 seeds of 300 simulated seconds after 30 s of warm-up. Intervals
 <circle cx="544" cy="247.91" r="3.5" fill="#6cb6ff"/><text x="544" y="268" text-anchor="middle" fill="#a7b4c2" font-size="12">60</text>
 <text x="304" y="292" text-anchor="middle" fill="#e6edf3" font-size="13">Sensor range (m)</text>
 <text transform="translate(14 134) rotate(-90)" text-anchor="middle" fill="#e6edf3" font-size="13">Collisions per 1000 cars</text>
-</svg><figcaption>S5: sensor range at 0% connected. Line: mean; band: 95% bootstrap CI.</figcaption></figure></div>
+</svg><figcaption>S5: sensor range at 0% connected. Line: mean; band: 95% bootstrap CI. Points are evenly spaced, not drawn to scale.</figcaption></figure></div>
 <h2>Heat map: connected share by packet loss</h2><figure><svg viewBox="0 0 488 286" role="img" aria-labelledby="hm-t hm-d" class="chart">
 <title id="hm-t">Heat map: collisions per 1000 cars by connected share and packet loss</title><desc id="hm-d">Mean collisions per 1000 cars by connected share (rows) and packet loss (columns): 0% connected: 0% loss 1.42, 10% loss 1.42, 20% loss 1.42, 40% loss 1.42, 60% loss 1.42; 25% connected: 0% loss 1.2, 10% loss 1.18, 20% loss 1.16, 40% loss 1.62, 60% loss 1.87; 50% connected: 0% loss 0.73, 10% loss 0.96, 20% loss 0.96, 40% loss 1.15, 60% loss 1.45; 75% connected: 0% loss 0.74, 10% loss 1.25, 20% loss 1.26, 40% loss 0.75, 60% loss 0.99; 100% connected: 0% loss 0, 10% loss 0, 20% loss 0, 40% loss 0, 60% loss 0.</desc>
 <text x="129" y="246" text-anchor="middle" fill="#a7b4c2" font-size="12">0%</text>

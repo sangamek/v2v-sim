@@ -154,5 +154,174 @@
         ]
       }
     }
-  ]
+  ],
+  "h3Measurements": {
+    "s2": [
+      {
+        "lossPct": 0,
+        "collisionsPer1000": 0,
+        "nearMissesPer1000": 74.94
+      },
+      {
+        "lossPct": 5,
+        "collisionsPer1000": 0,
+        "nearMissesPer1000": 75.9
+      },
+      {
+        "lossPct": 10,
+        "collisionsPer1000": 0,
+        "nearMissesPer1000": 68.58
+      },
+      {
+        "lossPct": 20,
+        "collisionsPer1000": 0,
+        "nearMissesPer1000": 72.43
+      },
+      {
+        "lossPct": 30,
+        "collisionsPer1000": 0.25,
+        "nearMissesPer1000": 64.71
+      },
+      {
+        "lossPct": 40,
+        "collisionsPer1000": 0,
+        "nearMissesPer1000": 74.75
+      },
+      {
+        "lossPct": 60,
+        "collisionsPer1000": 0,
+        "nearMissesPer1000": 73.05
+      }
+    ],
+    "s5": [
+      {
+        "sensorRangeM": 10,
+        "collisionsPer1000": 52.29
+      },
+      {
+        "sensorRangeM": 15,
+        "collisionsPer1000": 6.63
+      },
+      {
+        "sensorRangeM": 25,
+        "collisionsPer1000": 1.42
+      },
+      {
+        "sensorRangeM": 40,
+        "collisionsPer1000": 1.19
+      },
+      {
+        "sensorRangeM": 60,
+        "collisionsPer1000": 1.73
+      }
+    ],
+    "noV2vCollisionsPer1000": 1.4219516515080104,
+    "staleness": [
+      {
+        "lossPct": 0,
+        "seed": 1001,
+        "simS": 120,
+        "pairs": 2261,
+        "gaps": 271914,
+        "medianGapS": 0.1,
+        "p95GapS": 0.1,
+        "maxGapS": 0.1,
+        "shareOver05s": 0,
+        "shareOver10s": 0,
+        "reactionS": 0.3,
+        "staleAfterS": 0.5,
+        "dropAfterS": 1
+      },
+      {
+        "lossPct": 5,
+        "seed": 1001,
+        "simS": 120,
+        "pairs": 2195,
+        "gaps": 217824,
+        "medianGapS": 0.1,
+        "p95GapS": 0.2,
+        "maxGapS": 0.4,
+        "shareOver05s": 0,
+        "shareOver10s": 0,
+        "reactionS": 0.3,
+        "staleAfterS": 0.5,
+        "dropAfterS": 1
+      },
+      {
+        "lossPct": 10,
+        "seed": 1001,
+        "simS": 120,
+        "pairs": 2183,
+        "gaps": 203690,
+        "medianGapS": 0.1,
+        "p95GapS": 0.2,
+        "maxGapS": 0.7,
+        "shareOver05s": 0.000004909421179242967,
+        "shareOver10s": 0,
+        "reactionS": 0.3,
+        "staleAfterS": 0.5,
+        "dropAfterS": 1
+      },
+      {
+        "lossPct": 20,
+        "seed": 1001,
+        "simS": 120,
+        "pairs": 2138,
+        "gaps": 189810,
+        "medianGapS": 0.1,
+        "p95GapS": 0.2,
+        "maxGapS": 0.9,
+        "shareOver05s": 0.0003371792845477056,
+        "shareOver10s": 0,
+        "reactionS": 0.3,
+        "staleAfterS": 0.5,
+        "dropAfterS": 1
+      },
+      {
+        "lossPct": 30,
+        "seed": 1001,
+        "simS": 120,
+        "pairs": 2311,
+        "gaps": 189642,
+        "medianGapS": 0.1,
+        "p95GapS": 0.3,
+        "maxGapS": 1.1,
+        "shareOver05s": 0.002372892080868162,
+        "shareOver10s": 0.00001054618702608072,
+        "reactionS": 0.3,
+        "staleAfterS": 0.5,
+        "dropAfterS": 1
+      },
+      {
+        "lossPct": 40,
+        "seed": 1001,
+        "simS": 120,
+        "pairs": 2121,
+        "gaps": 122945,
+        "medianGapS": 0.1,
+        "p95GapS": 0.4,
+        "maxGapS": 1.4,
+        "shareOver05s": 0.009947537516775793,
+        "shareOver10s": 0.00010573833828134531,
+        "reactionS": 0.3,
+        "staleAfterS": 0.5,
+        "dropAfterS": 1
+      },
+      {
+        "lossPct": 60,
+        "seed": 1001,
+        "simS": 120,
+        "pairs": 2256,
+        "gaps": 105283,
+        "medianGapS": 0.2,
+        "p95GapS": 0.6,
+        "maxGapS": 2.1,
+        "shareOver05s": 0.07456094526181815,
+        "shareOver10s": 0.005480466931983321,
+        "reactionS": 0.3,
+        "staleAfterS": 0.5,
+        "dropAfterS": 1
+      }
+    ]
+  }
 }
