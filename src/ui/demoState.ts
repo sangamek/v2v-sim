@@ -1,10 +1,12 @@
+import { formatSimTime } from './format.js';
 import { LiveThrottle } from './liveRegion.js';
 import { PANE_TITLES, type CollisionStop, type PaneId } from './session.js';
 
 /** Text for the collision bar and the live region; names every pane that crashed on the stopping tick. */
-export function collisionMessage(panes: readonly PaneId[]): string {
+export function collisionMessage(panes: readonly PaneId[], tick: number, count: number): string {
   const names = panes.map(id => PANE_TITLES[id]);
-  return `Collision in the ${names.join(' and ')} ${names.length > 1 ? 'panes' : 'pane'}. The simulation is paused.`;
+  // The running count and sim time keep two collisions with the same panes from reading identically.
+  return `Collision ${count} at ${formatSimTime(tick)} in the ${names.join(' and ')} ${names.length > 1 ? 'panes' : 'pane'}. The simulation is paused.`;
 }
 export const playLabel = (paused: boolean): string => (paused ? 'Play' : 'Pause');
 
@@ -26,6 +28,8 @@ export class Announcer {
   private lastSaid = '';
   private throttle = new LiveThrottle();
   say(text: string): void { this.queue.push(text); }
+  /** Drops what is waiting (reset or scene change), so old news is not read out over a new run. */
+  clear(): void { this.queue = []; }
   /** Text to put in the live region now, or null. Call every frame. */
   next(nowMs: number): string | null {
     while (this.queue[0] === this.lastSaid) this.queue.shift(); // repeating the same words adds nothing

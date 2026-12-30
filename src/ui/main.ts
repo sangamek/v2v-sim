@@ -44,6 +44,7 @@ const demo = new Demo(session, time, readConfig, {
 });
 const doReset = (): void => {
   const plan = resetPlan(demo.tourState, readConfig, DEFAULT_SEED); // during the tour, R reloads the scene on screen
+  if (plan.writeSliders) readConfig.write(plan.config);
   demo.clear(); session.reset(plan.config, plan.seed); byId('seed').textContent = String(plan.seed);
   time.reset(); side.select(null);
 };

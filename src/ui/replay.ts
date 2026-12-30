@@ -5,7 +5,6 @@ import { TICKS_PER_SECOND, TimeController } from './timeControl.js';
 export const REPLAY_SPEED = 0.25;
 export interface TraceLine { tick: number; pane: PaneId; text: string }
 
-/** Plain-English annotation of the events worth reading in a replay; null for the noisy ones (messages, spawns). */
 /** Car ids an event is about. */
 export function eventCars(e: SimEvent): number[] {
   switch (e.type) {
@@ -14,6 +13,7 @@ export function eventCars(e: SimEvent): number[] {
     default: return [];
   }
 }
+/** Plain-English annotation of the events worth reading in a replay; null for the noisy ones (messages, spawns). */
 export function annotate(e: SimEvent): string | null {
   switch (e.type) {
     case 'detected': return `#${e.carId} sensor sees #${e.otherCarId}`;
@@ -38,8 +38,8 @@ export class Replay {
   private endTick = 0;
   private saved: Record<PaneId, WorldSnapshot> | null = null;
   private savedRadio: SimEvent[] = [];
-  /** Cars in the collision being replayed; only events about them are traced, so the crash is not buried. */
-  private focus = new Set<number>();
+  /** Per pane, the cars in its collision; only events about them in that pane are traced, so the crash is not buried. */
+  private focus = new Map<PaneId, Set<number>>();
   constructor(private session: Session) { this.clock.setSpeed(REPLAY_SPEED); }
 
   /** Starts a replay of the collision the session last stopped on; false when there is nothing to replay. */
@@ -53,8 +53,8 @@ export class Replay {
       Record<PaneId, WorldSnapshot>;
     this.endTick = this.session.panes[stop.pane].world.tick;
     this.savedRadio = this.session.radio.save();
-    this.focus = new Set(stop.panes.flatMap(id => events(this.session.panes[id].world, stop.tick)
-      .flatMap(e => (e.type === 'collision' && e.tick === stop.tick ? eventCars(e) : []))));
+    this.focus = new Map(stop.panes.map(id => [id, new Set(events(this.session.panes[id].world, stop.tick)
+      .flatMap(e => (e.type === 'collision' && e.tick === stop.tick ? eventCars(e) : [])))]));
     for (const id of PANE_IDS) this.session.panes[id].world = restore(
       this.session.panes[id].history.atOrBefore(start.tick)!.state);
     this.session.radio.clear();
@@ -74,7 +74,7 @@ export class Replay {
       step(w);
       for (const e of events(w, w.tick - 1)) {
         const text = annotate(e);
-        if (text && eventCars(e).some(car => this.focus.has(car))) this.trace.push({ tick: e.tick, pane: id, text });
+        if (text && eventCars(e).some(car => this.focus.get(id)?.has(car))) this.trace.push({ tick: e.tick, pane: id, text });
       }
       if (id === 'with') this.session.radio.add(w.tick, events(w, w.tick - 1));
     }

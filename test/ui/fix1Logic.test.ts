@@ -32,7 +32,7 @@ describe('F1 tour Play label', () => {
     expect(playLabel(false)).toBe('Pause');
   });
   it('afterFrame re-syncs the dialog every frame, and scene 5 tells the user to press Play', () => {
-    expect(demoSrc).toMatch(/afterFrame[\s\S]*?if \(this\.tour\.active\) this\.syncTour\(\)/);
+    expect(demoSrc).toMatch(/afterFrame[\s\S]*?if \(this\.tour\.active\) this\.syncPlay\(\)/);
     expect(TOUR_SCENES[4]!.caption).toContain('press Play');
   });
 });
@@ -63,8 +63,8 @@ describe('F2 replay end', () => {
 
 describe('F3 same-tick crashes', () => {
   it('the collision message names every pane that crashed', () => {
-    expect(collisionMessage(['without'])).toBe('Collision in the Without V2V pane. The simulation is paused.');
-    expect(collisionMessage(['without', 'with'])).toContain('Without V2V and With V2V panes');
+    expect(collisionMessage(['without'], 100, 1)).toBe('Collision 1 at 0:05 in the Without V2V pane. The simulation is paused.');
+    expect(collisionMessage(['without', 'with'], 100, 1)).toContain('Without V2V and With V2V panes');
   });
   it('the tracker hands back both panes', () => {
     const stop = { panes: ['without' as const, 'with' as const], pane: 'without' as const, tick: 5 };
@@ -90,9 +90,10 @@ describe('F4 marker cap keeps the whole age range', () => {
     const a = radioMarkers(lost, pos, 109, false).dots.map(d => d.alpha);
     expect(Math.max(...a)).toBe(1); expect(Math.min(...a)).toBeLessThanOrEqual(0.2 + 1e-9);
   });
-  it('sample keeps short lists whole and strides long ones evenly', () => {
-    expect(sample([1, 2, 3], 5)).toEqual([1, 2, 3]);
-    expect(sample([0, 1, 2, 3, 4, 5, 6, 7], 4)).toEqual([0, 2, 4, 6]);
+  it('sample keeps short lists whole and keeps the smallest keys of long ones', () => {
+    expect(sample([1, 2, 3], 5, n => n)).toEqual([1, 2, 3]);
+    expect(sample([5, 1, 7, 2, 9, 3], 3, n => n)).toEqual([1, 2, 3]); // the smallest keys, in list order
+    expect(sample([5, 1, 7, 2, 9, 3], 3, n => n)).toEqual(sample([5, 1, 7, 2, 9, 3], 3, n => n));
   });
 });
 
@@ -178,7 +179,7 @@ describe('C6 captions, C8 reset, C11 cone, C14 hover', () => {
     const plan = resetPlan(t, () => DEFAULT_CONFIG, 20260101);
     expect(plan.seed).toBe(TOUR_SCENES[1]!.scenario.seed);
     expect(plan.config).toEqual(sceneConfig(TOUR_SCENES[1]!.scenario));
-    expect(resetPlan(TOUR_IDLE, () => DEFAULT_CONFIG, 20260101)).toEqual({ config: DEFAULT_CONFIG, seed: 20260101 });
+    expect(resetPlan(TOUR_IDLE, () => DEFAULT_CONFIG, 20260101)).toEqual({ config: DEFAULT_CONFIG, seed: 20260101, writeSliders: false });
   });
   it('the sensor cone starts at the front bumper, 2.25 m ahead of the car centre', () => {
     const g = hoverGeometry({ x: 1, y: 2 }, Math.PI / 2, 30);

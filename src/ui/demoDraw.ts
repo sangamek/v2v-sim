@@ -5,7 +5,22 @@ import { BADGE_H, clampBadge } from './badgeLayout.js';
 import { VIEW_HALF_M } from './radioViz.js';
 import { toScreen, type Viewport } from './viewport.js';
 
-type Ctx = CanvasRenderingContext2D;
+/**
+ * The canvas calls this file makes, as a structural type: the real 2D context satisfies it, and a recording stub can
+ * stand in for it in tests (so this file needs no DOM lib).
+ */
+export interface Ctx {
+  fillStyle: string | object; strokeStyle: string | object; lineWidth: number; globalAlpha: number; font: string;
+  textAlign: string; textBaseline: string;
+  fillRect(x: number, y: number, w: number, h: number): void;
+  strokeRect(x: number, y: number, w: number, h: number): void;
+  beginPath(): void; closePath(): void; moveTo(x: number, y: number): void; lineTo(x: number, y: number): void;
+  arc(x: number, y: number, r: number, a0: number, a1: number): void;
+  fill(): void; stroke(): void; setLineDash(d: number[]): void;
+  measureText(t: string): { width: number }; fillText(t: string, x: number, y: number): void;
+  roundRect(x: number, y: number, w: number, h: number, r: number): void;
+}
+export const CONE_FILL = 'rgba(255,209,102,0.16)';
 const tileRect = (v: Viewport, tile: number): [number, number, number, number] => {
   const x = -BOX_HALF + (tile % 4) * TILE_SIZE, y = -BOX_HALF + Math.floor(tile / 4) * TILE_SIZE;
   const a = toScreen(v, x, y + TILE_SIZE);
@@ -39,8 +54,9 @@ function drawHover(ctx: Ctx, v: Viewport, h: NonNullable<DemoFrame['hover']>): v
   const p = toScreen(v, h.at.x, h.at.y);
   ctx.strokeStyle = THEME.accent; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
   ctx.beginPath(); ctx.arc(p.x, p.y, h.radioRangeM * v.scale, 0, Math.PI * 2); ctx.stroke();
-  ctx.setLineDash([]); ctx.fillStyle = 'rgba(255,209,102,0.16)'; ctx.strokeStyle = THEME.warn;
-  if (h.coversView) drawRangeCue(ctx, v, h.radioRangeM);
+  ctx.setLineDash([]);
+  if (h.coversView) drawRangeCue(ctx, v, h.radioRangeM); // before the cone sets its own styles, which it must keep
+  ctx.fillStyle = CONE_FILL; ctx.strokeStyle = THEME.warn; ctx.lineWidth = 1.5;
   const o = toScreen(v, h.coneOrigin.x, h.coneOrigin.y); // the core senses from the front bumper
   ctx.beginPath(); ctx.moveTo(o.x, o.y);
   // Canvas y is down, so the world heading is negated.

@@ -8,6 +8,12 @@ const importRe = /import\s+(?:type\s+)?(?:\{([^}]*)\}|[^'"]*?)\s*from\s*['"]([^'
 /** Problems in a file: a core import that is neither via index nor one of the allowed symbols. */
 export function coreImportProblems(source: string): string[] {
   const problems: string[] = [];
+  // Every other way to name a core module (re-export, dynamic or side-effect import) is rejected, index excepted.
+  const anyRe = /(?:from|import)\s*\(?\s*['"]([^'"]*core[^'"]*)['"]/g;
+  const rest = source.replace(importRe, whole => whole.replace(/['"][^'"]*['"]/, "''"));
+  for (const m of rest.matchAll(anyRe)) {
+    if (!/\/core\/index(?:\.js)?$/.test(m[1]!)) problems.push(`${m[1]}: not a plain named import`);
+  }
   for (const m of source.matchAll(importRe)) {
     const [, names = '', spec = ''] = m;
     if (/\/core\/index(?:\.js)?$/.test(spec)) continue;
@@ -34,5 +40,12 @@ describe('view uses only the core public API', () => {
     expect(coreImportProblems("import { messagingStep } from '../core/v2v.js';")).toEqual(['../core/v2v.js: messagingStep']);
     expect(coreImportProblems("import { RADIO_RANGE_M } from '../core/v2v.js';")).toEqual([]);
     expect(coreImportProblems("import { step } from '../core/world.js';")).toEqual(['../core/world.js: step']);
+  });
+  it('rejects re-exports, dynamic imports and side-effect imports of core modules', () => {
+    for (const src of ["export { messagingStep } from '../core/v2v.js';", "export * from '../core/world.js';",
+      "const m = await import('../core/world.js');", "import '../core/world.js';"]) {
+      expect(coreImportProblems(src), src).not.toEqual([]);
+    }
+    expect(coreImportProblems("import type { World } from '../core/index.js';")).toEqual([]);
   });
 });

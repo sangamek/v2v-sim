@@ -1,7 +1,7 @@
 import { byId, type SliderReader } from './controls.js';
 import { Announcer, CollisionTracker, collisionMessage, focusFallback, playLabel } from './demoState.js';
 import { Replay, traceText } from './replay.js';
-import { PANE_TITLES, type PaneId, type Session } from './session.js';
+import type { PaneId, Session } from './session.js';
 import type { TimeController } from './timeControl.js';
 import {
   TOUR_IDLE, TOUR_SCENES, sceneConfig, startTour, tourBack, tourNext, tourSkip, trapFocus, type TourState,
@@ -22,6 +22,7 @@ export class Demo {
   private returnFocus: HTMLElement | null = null;
   private tracker = new CollisionTracker();
   private announcer = new Announcer();
+  private collisionCount = 0;
   constructor(
     private session: Session, private time: TimeController, private sliders: SliderReader, private hooks: DemoHooks,
   ) {
@@ -46,20 +47,20 @@ export class Demo {
     if (stop && fresh.length) {
       this.time.setPaused(true); this.hooks.onTimeChange();
       for (const pane of fresh) this.flash(pane);
-      const text = collisionMessage(fresh);
+      const text = collisionMessage(fresh, stop.tick, ++this.collisionCount);
       byId('collision-text').textContent = text; this.announcer.say(text);
     }
     const show = !!stop && !this.replay.active;
     byId('collision-bar').hidden = !show;
     byId('tour-replay').hidden = !show;
-    if (this.tour.active) this.syncTour();
+    if (this.tour.active) this.syncPlay();
     this.syncTrace();
     const said = this.announcer.next(nowMs);
     if (said !== null) byId('demo-live').textContent = said;
   }
   /** Reset or tour change: forget any pause and replay. */
   clear(): void {
-    this.replay.cancel(); this.tracker.observe(null);
+    this.replay.cancel(); this.tracker.observe(null); this.announcer.clear();
     byId('collision-bar').hidden = true; this.syncTrace();
   }
   get tourState(): TourState { return this.tour; }
@@ -137,9 +138,13 @@ export class Demo {
     byId('tour-watch').textContent = scene.watchText;
     byId<HTMLButtonElement>('tour-back').disabled = this.tour.index === 0;
     byId('tour-next').textContent = this.tour.index === TOUR_SCENES.length - 1 ? 'Finish' : 'Next';
+    this.syncPlay();
+    this.highlight(WATCH_IDS[scene.watch]);
+  }
+  /** The only tour text that changes while a scene runs; written only when it differs. */
+  private syncPlay(): void {
     const play = playLabel(this.time.paused);
     if (byId('tour-play').textContent !== play) byId('tour-play').textContent = play;
-    this.highlight(WATCH_IDS[scene.watch]);
   }
   private highlight(ids: string[]): void {
     document.querySelectorAll('.watch-this').forEach(el => el.classList.remove('watch-this'));

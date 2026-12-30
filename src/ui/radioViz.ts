@@ -13,8 +13,9 @@ export const SENSOR_ORIGIN_M = 2.25;
 /** Half the sensor field of view: the core's sensing.ts uses cos(half) = 0.5, a 120 degree cone. */
 export const SENSOR_HALF_FOV_RAD = Math.acos(0.5);
 
-export interface Pulse { from: Pt; to: Pt; at: Pt; progress: number; isStatic: boolean }
-export interface LostDot { at: Pt; alpha: number; reason: 'range' | 'loss'; isStatic: boolean }
+/** `id`: sender:receiver:seq, the message's identity (stable from tick to tick). */
+export interface Pulse { id: string; from: Pt; to: Pt; at: Pt; progress: number; isStatic: boolean }
+export interface LostDot { id: string; at: Pt; alpha: number; reason: 'range' | 'loss'; isStatic: boolean }
 
 const lerp = (a: Pt, b: Pt, t: number): Pt => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 
@@ -37,24 +38,35 @@ export function radioMarkers(
     if (e.type === 'msgDelivered') {
       if (!to || age >= PULSE_TICKS) continue;
       const progress = reducedMotion ? 1 : age / PULSE_TICKS;
-      pulses.push({ from, to, at: lerp(from, to, progress), progress, isStatic: reducedMotion });
+      pulses.push({ id: `${e.sender}:${e.receiver}:${e.messageSeq}`, from, to, at: lerp(from, to, progress), progress, isStatic: reducedMotion });
     } else {
       if (age >= FADE_TICKS) continue;
       const gap = to ? Math.hypot(to.x - from.x, to.y - from.y) : 0;
       const at = to && gap > 0 ? lerp(from, to, Math.min(1, LOST_DOT_OFFSET_M / gap)) : from;
-      dots.push({ at, alpha: reducedMotion ? 1 : 1 - age / FADE_TICKS, reason: e.reason, isStatic: reducedMotion });
+      dots.push({ id: `${e.sender}:${e.receiver}:${e.messageSeq}`, at, alpha: reducedMotion ? 1 : 1 - age / FADE_TICKS, reason: e.reason, isStatic: reducedMotion });
     }
   }
-  return { pulses: sample(pulses, MAX_MARKERS), dots: sample(dots, MAX_MARKERS) };
+  const byMessage = (m: { id: string }): number => hash32(...(m.id.split(':').map(Number) as [number, number, number]));
+  return { pulses: sample(pulses, MAX_MARKERS, byMessage), dots: sample(dots, MAX_MARKERS, byMessage) };
 }
 
+/** 32-bit mix of three integers (FNV-style); the same message always gets the same value. */
+export function hash32(a: number, b: number, c: number): number {
+  let h = 0x811c9dc5;
+  for (const n of [a, b, c]) { h = Math.imul(h ^ (n >>> 0), 0x01000193); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); }
+  return (h ^ (h >>> 13)) >>> 0;
+}
 /**
- * Keeps at most `max` items by an even stride over the whole list. The events arrive oldest first, so the stride keeps
- * young and old markers alike (no randomness: the same input always draws the same markers).
+ * Keeps the `max` items with the smallest `key` hash, in their original order. The hash belongs to the message, not
+ * its place in the list, so a marker chosen on one tick stays chosen on the next while it is alive (only the few
+ * that new arrivals displace drop out), and the choice spans every age. No randomness.
  */
-export function sample<T>(items: readonly T[], max: number): T[] {
+export function sample<T>(items: readonly T[], max: number, key: (item: T) => number): T[] {
   if (items.length <= max) return [...items];
-  return Array.from({ length: max }, (_, i) => items[Math.floor(i * items.length / max)]!);
+  const hashes = items.map(key), cut = [...hashes].sort((x, y) => x - y)[max - 1]!;
+  const out: T[] = [];
+  items.forEach((item, i) => { if (hashes[i]! <= cut && out.length < max) out.push(item); });
+  return out;
 }
 
 /** Recent radio events collected once per tick, so drawing never re-reads the core's event ring. */

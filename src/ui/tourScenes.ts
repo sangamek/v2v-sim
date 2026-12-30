@@ -50,8 +50,10 @@ export const trapFocus = (count: number, current: number, shift: boolean): numbe
   count <= 0 ? -1 : current < 0 ? 0 : (current + (shift ? -1 : 1) + count) % count;
 
 /** What a reset (R or the button) loads: the current scene while the tour is open, else the sliders and default seed. */
-export function resetPlan(tour: TourState, sliders: () => SimConfig, defaultSeed: number): { config: SimConfig; seed: number } {
-  if (!tour.active) return { config: sliders(), seed: defaultSeed };
+export function resetPlan(tour: TourState, sliders: () => SimConfig, defaultSeed: number):
+  { config: SimConfig; seed: number; writeSliders: boolean } {
+  if (!tour.active) return { config: sliders(), seed: defaultSeed, writeSliders: false };
   const scenario = TOUR_SCENES[tour.index]!.scenario;
-  return { config: sceneConfig(scenario), seed: scenario.seed! };
+  // The scene's settings go back on the sliders so they show what the panes run.
+  return { config: sceneConfig(scenario), seed: scenario.seed!, writeSliders: true };
 }
