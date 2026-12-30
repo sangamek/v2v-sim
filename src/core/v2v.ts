@@ -59,11 +59,20 @@ function lose(world: World, msg: Bsm, receiver: number, reason: 'range' | 'loss'
     type: 'msgLost', tick: world.tick, sender: msg.sender, receiver, messageSeq: msg.seq, reason,
   });
 }
+/**
+ * Accounting: `sent` counts broadcasts (one per sender per send tick), while `delivered` and `lost` count
+ * per-receiver outcomes, so there is no per-copy identity between them. A due message whose receiver has left the
+ * world or is wrecked is dropped silently (no event, not in `delivered`, not in `lost`): the wreck's radio is dead.
+ * In-flight copies addressed to a wreck are skipped here at delivery time rather than removed when the crash
+ * happens (outcomes.ts is outside this module); the inbox itself is cleared in `forget`. Copies already in flight
+ * from a wreck to live cars are still delivered, unchanged.
+ */
 function deliver(world: World): void {
-  const state = world.v2v, waiting: V2vState['inflight'] = [], alive = new Set(world.cars.map(car => car.id));
+  const state = world.v2v, waiting: V2vState['inflight'] = [], receivers = new Map(world.cars.map(car => [car.id, car]));
   for (const item of state.inflight) {
     if (item.deliverTick > world.tick) { waiting.push(item); continue; }
-    if (!alive.has(item.receiver)) continue;
+    const receiver = receivers.get(item.receiver);
+    if (!receiver || receiver.wreckUntil !== null) continue;
     const box = state.inbox[String(item.receiver)] ??= {};
     const known = box[String(item.msg.sender)];
     if (!known || known.seq < item.msg.seq) box[String(item.msg.sender)] = item.msg;
@@ -75,11 +84,12 @@ function deliver(world: World): void {
   }
   state.inflight = waiting;
 }
-/** Drops messages older than 1.0 s, and everything held by or about a car that has left the world. */
+/** Drops messages older than 1.0 s, everything held by or about a car that has left the world, and a wreck's inbox. */
 function forget(world: World): void {
   const alive = new Set(world.cars.map(car => String(car.id)));
+  const wrecked = new Set(world.cars.filter(car => car.wreckUntil !== null).map(car => String(car.id)));
   for (const [receiver, box] of Object.entries(world.v2v.inbox)) {
-    if (!alive.has(receiver)) { delete world.v2v.inbox[receiver]; continue; }
+    if (!alive.has(receiver) || wrecked.has(receiver)) { delete world.v2v.inbox[receiver]; continue; }
     for (const [sender, msg] of Object.entries(box)) {
       if (!alive.has(sender) || ageTicks(world, msg) > MAX_AGE_TICKS) delete box[sender];
     }
