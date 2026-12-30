@@ -13,7 +13,8 @@ export const PANE_TITLES: Record<PaneId, string> = { without: 'Without V2V', wit
 export interface Pane {
   id: PaneId; world: World; series: PaneSeries; history: SnapshotRing<WorldSnapshot>; watch: CollisionWatch;
 }
-export interface CollisionStop { pane: PaneId; tick: number }
+/** `panes`: every pane that recorded a collision on the stopping tick (both can, on the same tick); `pane` is the first. */
+export interface CollisionStop { panes: PaneId[]; pane: PaneId; tick: number }
 /** Both worlds, stepped in lockstep. Rendering reads only through the core's public selectors. */
 export class Session {
   panes!: Record<PaneId, Pane>;
@@ -55,7 +56,9 @@ export class Session {
         pane.history.offer(pane.world.tick, () => snapshot(pane.world));
         if (id === 'with') this.radio.add(pane.world.tick, events(pane.world, pane.world.tick - 1));
         if (pane.watch.update(pane.world.collisionCounts.total)) {
-          this.collision = this.collision ?? { pane: id, tick: pane.world.tick - 1 };
+          const tick = pane.world.tick - 1;
+          if (this.collision) this.collision.panes.push(id);
+          else this.collision = { panes: [id], pane: id, tick };
         }
       }
       if (!this.sawDetected) this.sawDetected = this.hasDetected();

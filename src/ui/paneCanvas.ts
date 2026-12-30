@@ -1,7 +1,7 @@
 import { events } from '../core/index.js';
 import { drawMarkers, drawCar } from './carDraw.js';
 import { buildDemoFrame } from './demoFrame.js';
-import { drawDemo } from './demoDraw.js';
+import { drawDemoBadges, drawDemoUnder } from './demoDraw.js';
 import { drawScene } from './scene.js';
 import { PANE_TITLES, type PaneId, type Session } from './session.js';
 import { fitViewport, pickCar, toWorld, type Viewport } from './viewport.js';
@@ -54,9 +54,10 @@ export class PaneCanvas {
     const views = this.session.cars(this.id);
     // Hover shows for the hovered car, or for the selected car so keyboard users get it too.
     const frame = buildDemoFrame(world, { showRadio: this.id === 'with', radioEvents: this.session.radio.recent(),
-      reducedMotion, hoverId: this.hoverId ?? selectedId });
-    drawDemo(ctx, this.vp, frame);
+      reducedMotion, hoverId: this.hoverId, selectedId });
+    drawDemoUnder(ctx, this.vp, frame);
     for (const car of views) drawCar(ctx, this.vp, car, car.id === selectedId);
+    drawDemoBadges(ctx, this.vp, frame);
     drawMarkers(ctx, this.vp, views, events(world, world.tick - 60), world.tick, { reducedMotion, nowMs });
   }
 }

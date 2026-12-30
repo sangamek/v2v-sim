@@ -10,6 +10,8 @@ export interface DemoFrame {
 export interface FrameOptions {
   /** Radio visualisation is for the right pane only. */
   showRadio: boolean; radioEvents: readonly SimEvent[]; reducedMotion: boolean; hoverId: number | null;
+  /** Fallback for the hover overlay (keyboard users), also used when `hoverId` is stale (that car has left). */
+  selectedId?: number | null;
 }
 /** Everything the demo layer draws on top of the cars, computed from the world without writing to it. */
 export function buildDemoFrame(world: World, o: FrameOptions): DemoFrame {
@@ -22,8 +24,10 @@ export function buildDemoFrame(world: World, o: FrameOptions): DemoFrame {
   const radio = o.showRadio
     ? radioMarkers(o.radioEvents, new Map(views.map(v => [v.id, v.position])), world.tick, o.reducedMotion)
     : { pulses: [], dots: [] };
-  const hovered = o.showRadio && o.hoverId !== null ? views.find(v => v.id === o.hoverId) : undefined;
+  const find = (id: number | null | undefined) => (id == null ? undefined : views.find(v => v.id === id));
+  const hovered = o.showRadio ? find(o.hoverId) ?? find(o.selectedId) : undefined;
   const hover = hovered
-    ? { ...hoverGeometry(hovered.heading, world.config.sensorRangeM), at: hovered.position, carId: hovered.id } : null;
+    ? { ...hoverGeometry(hovered.position, hovered.heading, world.config.sensorRangeM), at: hovered.position,
+      carId: hovered.id } : null;
   return { explainer: explain(world), badges, ...radio, hover };
 }

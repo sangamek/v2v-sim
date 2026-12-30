@@ -46,7 +46,7 @@ describe('radio visualisation mapping', () => {
     expect(log.recent().map(e => e.tick)).toEqual([120]);
   });
   it('hover geometry uses the core radio range, the configured sensor range and the core field of view', () => {
-    const g = hoverGeometry(1, 33);
+    const g = hoverGeometry({ x: 0, y: 0 }, 1, 33);
     expect(g.radioRangeM).toBe(RADIO_RANGE_M); expect(g.sensorRangeM).toBe(33); expect(g.halfFov).toBe(SENSOR_HALF_FOV_RAD);
     expect(sensingSource).toMatch(/COS_HALF_FOV = 0\.5;/); // the core's half-FOV is acos(0.5) = 60 degrees
   });
@@ -111,7 +111,5 @@ describe('auto-pause trigger', () => {
   it('fires on a rise in collisions only, not on a repeat or the starting count', () => {
     const w = new CollisionWatch();
     expect([0, 0, 1, 1, 1, 2].map(n => w.update(n))).toEqual([false, false, true, false, false, true]);
-    w.reset();
-    expect(w.update(0)).toBe(false);
   });
 });

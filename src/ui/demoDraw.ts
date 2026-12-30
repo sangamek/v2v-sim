@@ -1,6 +1,8 @@
 import { BOX_HALF, TILE_SIZE } from '../core/geometry.js';
 import type { DemoFrame } from './demoFrame.js';
 import { THEME } from './theme.js';
+import { BADGE_H, clampBadge } from './badgeLayout.js';
+import { VIEW_HALF_M } from './radioViz.js';
 import { toScreen, type Viewport } from './viewport.js';
 
 type Ctx = CanvasRenderingContext2D;
@@ -10,8 +12,8 @@ const tileRect = (v: Viewport, tile: number): [number, number, number, number] =
   return [a.x, a.y, TILE_SIZE * v.scale, TILE_SIZE * v.scale];
 };
 
-/** Route tiles, conflict outlines, radio markers, hover rings and badges. Draws only; the frame is precomputed. */
-export function drawDemo(ctx: Ctx, v: Viewport, f: DemoFrame): void {
+/** Route tiles, conflict outlines, hover rings and radio markers: drawn before the cars. */
+export function drawDemoUnder(ctx: Ctx, v: Viewport, f: DemoFrame): void {
   for (const t of f.explainer.tints) {
     ctx.fillStyle = t.color; ctx.globalAlpha = 0.28;
     for (const tile of t.tiles) ctx.fillRect(...tileRect(v, tile));
@@ -28,6 +30,9 @@ export function drawDemo(ctx: Ctx, v: Viewport, f: DemoFrame): void {
   ctx.setLineDash([]);
   if (f.hover) drawHover(ctx, v, f.hover);
   drawRadio(ctx, v, f);
+}
+/** Yield badges: drawn after the cars so no car covers one, and clamped inside the canvas. */
+export function drawDemoBadges(ctx: Ctx, v: Viewport, f: DemoFrame): void {
   for (const b of f.badges) drawBadge(ctx, v, b.at, b.text);
 }
 function drawHover(ctx: Ctx, v: Viewport, h: NonNullable<DemoFrame['hover']>): void {
@@ -35,10 +40,21 @@ function drawHover(ctx: Ctx, v: Viewport, h: NonNullable<DemoFrame['hover']>): v
   ctx.strokeStyle = THEME.accent; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
   ctx.beginPath(); ctx.arc(p.x, p.y, h.radioRangeM * v.scale, 0, Math.PI * 2); ctx.stroke();
   ctx.setLineDash([]); ctx.fillStyle = 'rgba(255,209,102,0.16)'; ctx.strokeStyle = THEME.warn;
-  ctx.beginPath(); ctx.moveTo(p.x, p.y);
+  if (h.coversView) drawRangeCue(ctx, v, h.radioRangeM);
+  const o = toScreen(v, h.coneOrigin.x, h.coneOrigin.y); // the core senses from the front bumper
+  ctx.beginPath(); ctx.moveTo(o.x, o.y);
   // Canvas y is down, so the world heading is negated.
-  ctx.arc(p.x, p.y, h.sensorRangeM * v.scale, -h.heading - h.halfFov, -h.heading + h.halfFov);
+  ctx.arc(o.x, o.y, h.sensorRangeM * v.scale, -h.heading - h.halfFov, -h.heading + h.halfFov);
   ctx.closePath(); ctx.fill(); ctx.stroke();
+}
+/** The true-scale ring lies off-canvas, so an inset dashed frame and a label say what it means. */
+function drawRangeCue(ctx: Ctx, v: Viewport, rangeM: number): void {
+  const half = VIEW_HALF_M * v.scale, x = v.cx - half + 6, y = v.cy - half + 6, side = 2 * half - 12;
+  ctx.strokeStyle = THEME.accent; ctx.lineWidth = 2; ctx.setLineDash([8, 5]); ctx.strokeRect(x, y, side, side);
+  ctx.setLineDash([]); ctx.font = '600 12px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  const text = `Radio range ${rangeM} m covers the whole view`, w = ctx.measureText(text).width + 10;
+  ctx.fillStyle = '#0b1016'; ctx.fillRect(x + 6, y + 6, w, 20);
+  ctx.fillStyle = THEME.accent; ctx.fillText(text, x + 11, y + 10);
 }
 function drawRadio(ctx: Ctx, v: Viewport, f: DemoFrame): void {
   for (const p of f.pulses) {
@@ -59,8 +75,9 @@ function drawBadge(ctx: Ctx, v: Viewport, at: { x: number; y: number }, text: st
   const p = toScreen(v, at.x, at.y);
   ctx.font = '600 11px system-ui, sans-serif';
   const w = ctx.measureText(text).width + 10;
+  const box = clampBadge(p.x - w / 2, p.y - 26, w, BADGE_H, v.cx * 2, v.cy * 2);
   ctx.fillStyle = '#0b1016'; ctx.strokeStyle = THEME.warn; ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.roundRect(p.x - w / 2, p.y - 26, w, 17, 4); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(box.x, box.y, w, BADGE_H, 4); ctx.fill(); ctx.stroke();
   ctx.fillStyle = THEME.warn; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(text, p.x, p.y - 17.5);
+  ctx.fillText(text, box.x + w / 2, box.y + BADGE_H / 2 + 0.5);
 }

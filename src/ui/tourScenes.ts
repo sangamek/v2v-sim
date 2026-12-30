@@ -22,11 +22,11 @@ const TEXT: Omit<TourScene, 'scenario'>[] = [
   { title: 'A mixed fleet', watch: 'with', speed: 4, watchText: 'the right pane counters',
     caption: 'In this run, with half the cars connected, the right pane has fewer collisions than the left over 120 seconds. If the run pauses at a crash, press Play to continue.' },
   { title: 'Bad radio: packet loss', watch: 'with', speed: 4, watchText: 'the red dots for lost messages',
-    caption: 'In this run, with 90% of messages lost, the right pane has at least one collision. Other seeds with the same loss may show none, so this is one example, not a rule.' },
-  { title: 'Bad radio: latency', watch: 'with', speed: 4, watchText: 'how old the messages are',
+    caption: 'In this run, with 90% of messages lost, the right pane has at least one collision, so press Play if the run pauses at a crash. Other seeds with the same loss may show none, so this is one example, not a rule.' },
+  { title: 'Bad radio: latency', watch: 'with', speed: 4, watchText: 'the right pane; click a car to read the age of its last message in the inspector',
     caption: 'In this run, with 800 ms of latency, the right pane has at least one collision. Other seeds with the same delay may show none, so this is one example, not a rule.' },
   { title: 'Your turn', watch: 'sliders', speed: 1, watchText: 'the sliders',
-    caption: 'This is free play with the default settings. Change the sliders, then press R to run again.' },
+    caption: 'This is free play: half the cars are connected and message loss and delay are off. Finish the tour to change the sliders, then press R to run again.' },
 ];
 export const TOUR_SCENES: readonly TourScene[] = TEXT.map((t, i) => ({ ...t, scenario: TOUR[i]! }));
 
@@ -48,3 +48,10 @@ export const tourSkip = (): TourState => TOUR_IDLE;
 /** Focus trap: index of the next focusable inside a dialog of `count` focusables, wrapping at both ends. */
 export const trapFocus = (count: number, current: number, shift: boolean): number =>
   count <= 0 ? -1 : current < 0 ? 0 : (current + (shift ? -1 : 1) + count) % count;
+
+/** What a reset (R or the button) loads: the current scene while the tour is open, else the sliders and default seed. */
+export function resetPlan(tour: TourState, sliders: () => SimConfig, defaultSeed: number): { config: SimConfig; seed: number } {
+  if (!tour.active) return { config: sliders(), seed: defaultSeed };
+  const scenario = TOUR_SCENES[tour.index]!.scenario;
+  return { config: sceneConfig(scenario), seed: scenario.seed! };
+}

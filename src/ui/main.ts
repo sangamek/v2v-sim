@@ -10,6 +10,7 @@ import { counterText, formatSimTime } from './format.js';
 import { SidePanel } from './sidePanel.js';
 import { DEFAULT_CONFIG } from './config.js';
 import { Demo } from './demo.js';
+import { resetPlan } from './tourScenes.js';
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const readConfig = buildSliders(byId('sliders'), byId('hint'));
@@ -39,10 +40,11 @@ const refreshTimeUi = (): void => {
 };
 const markSpeed = buildSpeedButtons(byId('speeds'), speed => { time.setSpeed(speed); refreshTimeUi(); });
 const demo = new Demo(session, time, readConfig, {
-  onTimeChange: () => refreshTimeUi(), clearSelection: () => side.select(null), seed: DEFAULT_SEED,
+  onTimeChange: () => refreshTimeUi(), clearSelection: () => side.select(null),
 });
 const doReset = (): void => {
-  demo.clear(); session.reset(readConfig(), DEFAULT_SEED); byId('seed').textContent = String(DEFAULT_SEED);
+  const plan = resetPlan(demo.tourState, readConfig, DEFAULT_SEED); // during the tour, R reloads the scene on screen
+  demo.clear(); session.reset(plan.config, plan.seed); byId('seed').textContent = String(plan.seed);
   time.reset(); side.select(null);
 };
 const doStep = (): void => { if (!demo.replaying) session.advance(time.stepOnce()); };
@@ -76,7 +78,7 @@ function frame(now: number): void {
     const n = time.advance(dt);
     if (n > 0) session.advance(n);
   }
-  demo.afterFrame();
+  demo.afterFrame(now);
   const summary: string[] = [];
   for (const id of PANE_IDS) {
     const text = counterText(session.counters(id));

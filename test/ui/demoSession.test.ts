@@ -22,6 +22,7 @@ describe('collision auto-pause and replay', () => {
     expect(s.collision).toBeNull();
     s.advance(400);
     expect(s.collision?.pane).toBe('without');
+    expect(s.collision?.panes).toEqual(['without']);
     expect(s.counters('without').collisions.total).toBe(1);
     expect(s.panes.with.world.tick).toBe(s.panes.without.world.tick); // lockstep: both panes on the same tick
     const tick = s.tick;

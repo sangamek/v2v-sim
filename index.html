@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>V2V intersection simulator</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%2716%27 height=%2716%27 rx=%273%27 fill=%27%230b1016%27/%3E%3Crect x=%273%27 y=%276%27 width=%2710%27 height=%274%27 rx=%271.5%27 fill=%27%2322d3ee%27/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/src/ui/style.css">
 </head>
 <body>
@@ -31,6 +32,8 @@
       </section>
     </section>
     <aside class="side" aria-label="Controls and readouts">
+      <section class="card" id="trace-card" hidden><h2>Replay trace</h2>
+        <p class="hint">Events of the replay, annotated as they happen.</p><ol id="trace"></ol></section>
       <section class="card"><h2>Settings</h2>
         <div id="sliders"></div>
         <p id="hint" class="hint" aria-live="off"></p>
@@ -40,8 +43,6 @@
         <p class="legend"><span class="key without"></span>Without V2V <span class="key with"></span>With V2V</p>
         <div id="sparks"></div>
       </section>
-      <section class="card" id="trace-card" hidden><h2>Replay trace</h2>
-        <p class="hint">Events of the replay, annotated as they happen.</p><ol id="trace"></ol></section>
       <section class="card" id="inspector" aria-live="off"><h2>Inspector</h2>
         <p class="hint" id="inspector-empty">Click a car in either pane.</p>
         <p class="hint">Keyboard: focus a pane, then ] next car, [ previous car, Esc close.</p>

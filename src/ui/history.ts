@@ -17,7 +17,6 @@ export class SnapshotRing<T> {
   }
   get size(): number { return this.entries.length; }
   ticks(): number[] { return this.entries.map(e => e.tick); }
-  clear(): void { this.entries = []; }
   /** Latest entry at or before `tick`; the oldest kept entry when none is early enough; null when empty. */
   atOrBefore(tick: number): Entry<T> | null {
     let found: Entry<T> | null = null;
@@ -36,5 +35,4 @@ export class CollisionWatch {
     this.seen = total;
     return isNew;
   }
-  reset(): void { this.seen = 0; }
 }

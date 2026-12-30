@@ -8,6 +8,8 @@ export const FADE_TICKS = 10;
 /** A lost-message dot sits this far from the sender, towards the intended receiver (see `radioMarkers`). */
 export const LOST_DOT_OFFSET_M = 3;
 export const MAX_MARKERS = 120;
+/** The core's `sees` measures from the front bumper, half a car length ahead of the centre. */
+export const SENSOR_ORIGIN_M = 2.25;
 /** Half the sensor field of view: the core's sensing.ts uses cos(half) = 0.5, a 120 degree cone. */
 export const SENSOR_HALF_FOV_RAD = Math.acos(0.5);
 
@@ -33,17 +35,26 @@ export function radioMarkers(
     const age = tick - e.tick, from = positions.get(e.sender), to = positions.get(e.receiver);
     if (!from || age < 0) continue;
     if (e.type === 'msgDelivered') {
-      if (!to || age >= PULSE_TICKS || pulses.length >= MAX_MARKERS) continue;
+      if (!to || age >= PULSE_TICKS) continue;
       const progress = reducedMotion ? 1 : age / PULSE_TICKS;
       pulses.push({ from, to, at: lerp(from, to, progress), progress, isStatic: reducedMotion });
     } else {
-      if (age >= FADE_TICKS || dots.length >= MAX_MARKERS) continue;
+      if (age >= FADE_TICKS) continue;
       const gap = to ? Math.hypot(to.x - from.x, to.y - from.y) : 0;
       const at = to && gap > 0 ? lerp(from, to, Math.min(1, LOST_DOT_OFFSET_M / gap)) : from;
       dots.push({ at, alpha: reducedMotion ? 1 : 1 - age / FADE_TICKS, reason: e.reason, isStatic: reducedMotion });
     }
   }
-  return { pulses, dots };
+  return { pulses: sample(pulses, MAX_MARKERS), dots: sample(dots, MAX_MARKERS) };
+}
+
+/**
+ * Keeps at most `max` items by an even stride over the whole list. The events arrive oldest first, so the stride keeps
+ * young and old markers alike (no randomness: the same input always draws the same markers).
+ */
+export function sample<T>(items: readonly T[], max: number): T[] {
+  if (items.length <= max) return [...items];
+  return Array.from({ length: max }, (_, i) => items[Math.floor(i * items.length / max)]!);
 }
 
 /** Recent radio events collected once per tick, so drawing never re-reads the core's event ring. */
@@ -58,9 +69,24 @@ export class RadioLog {
   }
   recent(): readonly SimEvent[] { return this.items; }
   clear(): void { this.items = []; }
+  /** Copy of the log, so a replay can put it back afterwards. */
+  save(): SimEvent[] { return [...this.items]; }
+  load(items: readonly SimEvent[]): void { this.items = [...items]; }
 }
 
-export interface HoverGeometry { radioRangeM: number; sensorRangeM: number; heading: number; halfFov: number }
+export interface HoverGeometry {
+  radioRangeM: number; sensorRangeM: number; heading: number; halfFov: number; coneOrigin: Pt;
+  /** True when the radio ring contains the whole drawn view, so the ring itself is off-canvas. */
+  coversView: boolean;
+}
+/** Half-width of the drawn world in metres (the viewport shows +-60 m). */
+export const VIEW_HALF_M = 60;
+/** True when every corner of the square view lies inside the circle of `radiusM` around `at`. */
+export const ringCoversView = (at: Pt, radiusM: number, half = VIEW_HALF_M): boolean =>
+  [-half, half].every(x => [-half, half].every(y => Math.hypot(x - at.x, y - at.y) <= radiusM));
 /** Radio ring radius from the core constant, sensor cone from the configured range and the core's field of view. */
-export const hoverGeometry = (heading: number, sensorRangeM: number): HoverGeometry =>
-  ({ radioRangeM: RADIO_RANGE_M, sensorRangeM, heading, halfFov: SENSOR_HALF_FOV_RAD });
+export const hoverGeometry = (at: Pt, heading: number, sensorRangeM: number): HoverGeometry => ({
+  radioRangeM: RADIO_RANGE_M, sensorRangeM, heading, halfFov: SENSOR_HALF_FOV_RAD,
+  coneOrigin: { x: at.x + Math.cos(heading) * SENSOR_ORIGIN_M, y: at.y + Math.sin(heading) * SENSOR_ORIGIN_M },
+  coversView: ringCoversView(at, RADIO_RANGE_M),
+});

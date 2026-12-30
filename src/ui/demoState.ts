@@ -1,0 +1,51 @@
+import { LiveThrottle } from './liveRegion.js';
+import { PANE_TITLES, type CollisionStop, type PaneId } from './session.js';
+
+/** Text for the collision bar and the live region; names every pane that crashed on the stopping tick. */
+export function collisionMessage(panes: readonly PaneId[]): string {
+  const names = panes.map(id => PANE_TITLES[id]);
+  return `Collision in the ${names.join(' and ')} ${names.length > 1 ? 'panes' : 'pane'}. The simulation is paused.`;
+}
+export const playLabel = (paused: boolean): string => (paused ? 'Play' : 'Pause');
+
+/** Reports each stop once. A replay leaves the stop in place, so its tick stays handled and is not announced again. */
+export class CollisionTracker {
+  private handled: number | null = null;
+  /** The panes to flash and announce for a stop seen now (empty when it was already handled). */
+  observe(stop: CollisionStop | null): PaneId[] {
+    if (!stop) { this.handled = null; return []; }
+    if (stop.tick === this.handled) return [];
+    this.handled = stop.tick;
+    return stop.panes;
+  }
+}
+
+/** Polite live-region messages, at most one per second through LiveThrottle; none is dropped, they queue. */
+export class Announcer {
+  private queue: string[] = [];
+  private lastSaid = '';
+  private throttle = new LiveThrottle();
+  say(text: string): void { this.queue.push(text); }
+  /** Text to put in the live region now, or null. Call every frame. */
+  next(nowMs: number): string | null {
+    while (this.queue[0] === this.lastSaid) this.queue.shift(); // repeating the same words adds nothing
+    const head = this.queue[0];
+    if (head === undefined) return null;
+    const out = this.throttle.offer(nowMs, head);
+    if (out === null) return null;
+    this.queue.shift(); this.lastSaid = out;
+    return out;
+  }
+}
+
+export interface FocusItem { id: string; hidden: boolean; disabled: boolean }
+const FALLBACK = ['tour-next', 'tour-play', 'tour-skip'];
+/**
+ * Where focus must move so it stays inside the tour dialog. `activeId`: the focused dialog button, or null when
+ * focus was lost to the page body. Returns null when focus is fine (or lives outside the dialog on purpose).
+ */
+export function focusFallback(activeId: string | null, items: readonly FocusItem[]): string | null {
+  const usable = (id: string): boolean => items.some(i => i.id === id && !i.hidden && !i.disabled);
+  if (activeId !== null && (usable(activeId) || !items.some(i => i.id === activeId))) return null;
+  return FALLBACK.find(usable) ?? null;
+}

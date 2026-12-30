@@ -1,5 +1,5 @@
 import type { CarView, SimEvent } from '../core/index.js';
-import { CAR_LENGTH_M, CAR_WIDTH_M, HALO_COLOR, connectedMarkers, styleFor } from './carStyle.js';
+import { CAR_LENGTH_M, CAR_WIDTH_M, HALO_COLOR, LIGHTS, connectedMarkers, styleFor } from './carStyle.js';
 import { tintFor } from './explainer.js';
 import { THEME } from './theme.js';
 import { toScreen, type Viewport } from './viewport.js';
@@ -22,9 +22,9 @@ export function drawCar(ctx: Ctx, v: Viewport, car: CarView, selected: boolean):
   ctx.fillStyle = 'rgba(5,8,12,0.55)'; // glass
   poly(ctx, shape.cabin, s); ctx.fill();
   ctx.fillStyle = THEME.headlight;
-  for (const y of [-0.55, 0.55]) dot(ctx, 2.0 * s, y * s, 0.26 * s);
+  for (const y of [-LIGHTS.y, LIGHTS.y]) dot(ctx, LIGHTS.headX * s, y * s, LIGHTS.headR * s);
   ctx.fillStyle = car.braking ? THEME.carBrake : '#5a1f1f';
-  for (const y of [-0.6, 0.6]) dot(ctx, -2.0 * s, y * s, car.braking ? 0.34 * s : 0.24 * s);
+  for (const y of [-LIGHTS.y, LIGHTS.y]) dot(ctx, LIGHTS.tailX * s, y * s, (car.braking ? LIGHTS.tailBrakeR : LIGHTS.tailR) * s);
   if (marks.antenna) drawAntenna(ctx, s);
   ctx.restore();
   ctx.font = '600 10px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';

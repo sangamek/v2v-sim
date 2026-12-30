@@ -36,10 +36,12 @@ export const PAINTS = [
 ] as const;
 export const PICKUP_PAINT = { name: 'brushed steel', color: '#8d98a3' } as const;
 export const PICKUP_INDEX = 4;
-/** Rotates ids over the shapes and, separately, over the paints (coprime strides so pairs vary). */
+/** Lights, in metres from the centre: every light disc stays inside the 4.5 x 1.8 m footprint. */
+export const LIGHTS = { headX: 1.9, headR: 0.26, tailX: -1.9, tailR: 0.24, tailBrakeR: 0.34, y: 0.55 } as const;
+/** Shape from the id; paint from the id's "generation" (id / 7) plus the shape, so every shape meets every paint. */
 export function styleFor(carId: number): { shape: CarShape; shapeIndex: number; paint: { name: string; color: string } } {
   const shapeIndex = carId % SHAPES.length;
-  const paint = shapeIndex === PICKUP_INDEX ? PICKUP_PAINT : PAINTS[(carId * 5 + Math.floor(carId / 7)) % PAINTS.length]!;
+  const paint = shapeIndex === PICKUP_INDEX ? PICKUP_PAINT : PAINTS[(Math.floor(carId / SHAPES.length) + shapeIndex) % PAINTS.length]!;
   return { shape: SHAPES[shapeIndex]!, shapeIndex, paint };
 }
 /** Connected marker facts, none of which is a colour choice of the paint. */

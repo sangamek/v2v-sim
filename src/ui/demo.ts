@@ -1,4 +1,5 @@
 import { byId, type SliderReader } from './controls.js';
+import { Announcer, CollisionTracker, collisionMessage, focusFallback, playLabel } from './demoState.js';
 import { Replay, traceText } from './replay.js';
 import { PANE_TITLES, type PaneId, type Session } from './session.js';
 import type { TimeController } from './timeControl.js';
@@ -7,7 +8,7 @@ import {
   type WatchTarget,
 } from './tourScenes.js';
 
-export interface DemoHooks { onTimeChange: () => void; clearSelection: () => void; seed: number }
+export interface DemoHooks { onTimeChange: () => void; clearSelection: () => void }
 const FLASH_MS = 1500;
 const WATCH_IDS: Record<WatchTarget, string[]> = {
   without: ['pane-without'], with: ['pane-with'], both: ['pane-without', 'pane-with'], sliders: ['sliders'],
@@ -19,6 +20,8 @@ export class Demo {
   private tour: TourState = TOUR_IDLE;
   private traceShown = -1;
   private returnFocus: HTMLElement | null = null;
+  private tracker = new CollisionTracker();
+  private announcer = new Announcer();
   constructor(
     private session: Session, private time: TimeController, private sliders: SliderReader, private hooks: DemoHooks,
   ) {
@@ -35,26 +38,31 @@ export class Demo {
     document.addEventListener('keydown', e => this.onKey(e), true);
   }
   get replaying(): boolean { return this.replay.active; }
-  get tourActive(): boolean { return this.tour.active; }
 
   /** Called every frame after the session advanced. Pauses on a new collision and keeps the bars in sync. */
-  afterFrame(): void {
+  afterFrame(nowMs: number): void {
     const stop = this.session.collision;
-    if (stop && !this.replay.active && byId('collision-bar').dataset.tick !== String(stop.tick)) {
+    const fresh = this.tracker.observe(stop);
+    if (stop && fresh.length) {
       this.time.setPaused(true); this.hooks.onTimeChange();
-      this.flash(stop.pane);
-      const text = `Collision in the ${PANE_TITLES[stop.pane]} pane. The simulation is paused.`;
-      byId('collision-text').textContent = text; byId('demo-live').textContent = text;
-      byId('collision-bar').dataset.tick = String(stop.tick);
+      for (const pane of fresh) this.flash(pane);
+      const text = collisionMessage(fresh);
+      byId('collision-text').textContent = text; this.announcer.say(text);
     }
     const show = !!stop && !this.replay.active;
-    if (!show) delete byId('collision-bar').dataset.tick;
     byId('collision-bar').hidden = !show;
     byId('tour-replay').hidden = !show;
+    if (this.tour.active) this.syncTour();
     this.syncTrace();
+    const said = this.announcer.next(nowMs);
+    if (said !== null) byId('demo-live').textContent = said;
   }
   /** Reset or tour change: forget any pause and replay. */
-  clear(): void { this.replay.cancel(); byId('collision-bar').hidden = true; delete byId('collision-bar').dataset.tick; this.syncTrace(); }
+  clear(): void {
+    this.replay.cancel(); this.tracker.observe(null);
+    byId('collision-bar').hidden = true; this.syncTrace();
+  }
+  get tourState(): TourState { return this.tour; }
 
   private flash(pane: PaneId): void {
     const el = byId(`pane-${pane}`);
@@ -63,15 +71,17 @@ export class Demo {
   }
   private startReplay(): void {
     if (!this.replay.start()) return;
-    byId('demo-live').textContent = 'Instant replay at quarter speed.';
+    this.announcer.say('Instant replay at quarter speed.');
     byId('collision-bar').hidden = true; byId('tour-replay').hidden = true;
     this.hooks.clearSelection();
+    byId('trace-card').hidden = false; byId('trace-card').scrollIntoView({ block: 'nearest' });
+    this.keepFocus();
   }
   /** Advance a running replay; when it ends both panes are back on the paused collision state. */
   advanceReplay(dtSeconds: number): void {
     if (this.replay.advance(dtSeconds)) {
       this.time.setPaused(true); this.hooks.onTimeChange();
-      byId('demo-live').textContent = 'Replay finished. Back at the paused collision.';
+      this.announcer.say('Replay finished. Back at the paused collision.');
     }
   }
   private syncTrace(): void {
@@ -82,6 +92,7 @@ export class Demo {
     byId('trace').replaceChildren(...this.replay.trace.map(l => {
       const li = document.createElement('li'); li.textContent = traceText(l); return li;
     }));
+    byId('trace').scrollTop = byId('trace').scrollHeight; // newest line (the crash) stays in view
   }
 
   private openTour(): void {
@@ -96,6 +107,18 @@ export class Demo {
     byId('tour-dialog').hidden = false;
     this.syncTour();
     if (!byId('tour-dialog').contains(document.activeElement)) byId('tour-next').focus();
+    this.keepFocus();
+  }
+  /** Keeps focus inside the dialog when the focused button has just been disabled or hidden. */
+  private keepFocus(): void {
+    const dialog = byId('tour-dialog');
+    if (!this.tour.active || dialog.hidden) return;
+    const active = document.activeElement;
+    const activeId = active === document.body ? null : dialog.contains(active) ? (active as HTMLElement).id : '';
+    const items = [...dialog.querySelectorAll<HTMLButtonElement>('button')]
+      .map(b => ({ id: b.id, hidden: b.hidden, disabled: b.disabled }));
+    const target = focusFallback(activeId, items);
+    if (target) byId(target).focus();
   }
   private loadScene(): void {
     const scene = TOUR_SCENES[this.tour.index]!, config = sceneConfig(scene.scenario);
@@ -114,7 +137,8 @@ export class Demo {
     byId('tour-watch').textContent = scene.watchText;
     byId<HTMLButtonElement>('tour-back').disabled = this.tour.index === 0;
     byId('tour-next').textContent = this.tour.index === TOUR_SCENES.length - 1 ? 'Finish' : 'Next';
-    byId('tour-play').textContent = this.time.paused ? 'Play' : 'Pause';
+    const play = playLabel(this.time.paused);
+    if (byId('tour-play').textContent !== play) byId('tour-play').textContent = play;
     this.highlight(WATCH_IDS[scene.watch]);
   }
   private highlight(ids: string[]): void {
