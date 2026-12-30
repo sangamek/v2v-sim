@@ -1,0 +1,158 @@
+{
+  "modelVersion": "d4bfa09",
+  "hypotheses": [
+    {
+      "id": "H1",
+      "verdict": "supported",
+      "rule": "Every P0 run (100% connected, 0% loss, 0 ms, densities 6, 12, 20) has 0 collisions.",
+      "reason": "All P0 runs have 0 collisions.",
+      "numbers": {
+        "runs": 60,
+        "runsWithCollisions": 0,
+        "totalCollisions": 0,
+        "collisionsByRun": []
+      }
+    },
+    {
+      "id": "H2",
+      "verdict": "supported",
+      "rule": "CIs of collisions per 1000 cars at 0% and 100% connected do not overlap (touching counts as overlap) and Spearman rho(connected %, mean rate) <= -0.8 over S1.",
+      "reason": "rho=-0.809090909091 (need <= -0.8); CIs at 0% and 100% do not overlap.",
+      "numbers": {
+        "rho": -0.809090909091,
+        "ci0": {
+          "mean": 1.4219516515080104,
+          "lo": 0.22831050228310498,
+          "hi": 2.89380108247016
+        },
+        "ci100": {
+          "mean": 0,
+          "lo": 0,
+          "hi": 0
+        },
+        "cisDisjoint": true
+      }
+    },
+    {
+      "id": "H3",
+      "verdict": "refuted",
+      "rule": "Spearman rho(loss %, mean rate) >= 0.8 over S2, and CIs at 0% and 60% loss do not overlap (touching counts as overlap).",
+      "reason": "rho=0.204124145232 (need >= 0.8); CIs at 0% and 60% loss overlap or touch.",
+      "numbers": {
+        "rho": 0.204124145232,
+        "ci0": {
+          "mean": 0,
+          "lo": 0,
+          "hi": 0
+        },
+        "ci60": {
+          "mean": 0,
+          "lo": 0,
+          "hi": 0
+        },
+        "cisDisjoint": false
+      }
+    },
+    {
+      "id": "H4",
+      "verdict": "supported",
+      "rule": "Report the lowest S3 latency whose 95% CI lower bound is above 0; supported if one exists.",
+      "reason": "Lowest latency with CI lower bound above 0: 1000 ms.",
+      "numbers": {
+        "threshold_ms": 1000,
+        "table": [
+          {
+            "latencyMs": 0,
+            "mean": 0,
+            "lo": 0,
+            "hi": 0
+          },
+          {
+            "latencyMs": 50,
+            "mean": 0,
+            "lo": 0,
+            "hi": 0
+          },
+          {
+            "latencyMs": 100,
+            "mean": 0,
+            "lo": 0,
+            "hi": 0
+          },
+          {
+            "latencyMs": 200,
+            "mean": 0.3144654088050315,
+            "lo": 0,
+            "hi": 0.9433962264150944
+          },
+          {
+            "latencyMs": 300,
+            "mean": 0,
+            "lo": 0,
+            "hi": 0
+          },
+          {
+            "latencyMs": 500,
+            "mean": 1.1860095033171956,
+            "lo": 0,
+            "hi": 2.682221624529317
+          },
+          {
+            "latencyMs": 1000,
+            "mean": 1.484470194945511,
+            "lo": 0.28409090909090906,
+            "hi": 3.013135743398901
+          }
+        ]
+      }
+    },
+    {
+      "id": "H5",
+      "verdict": "supported",
+      "rule": "Over S1 at 20-80% connected, pooled share of collisions with at least one unconnected car is above the collision-weighted expected share of car pairs with one, 1-(p/100)^2.",
+      "reason": "collision share 1.0000 vs pair share 0.7752.",
+      "numbers": {
+        "totalCollisions": 33,
+        "collisionShare": 1,
+        "pairShare": 0.775151515151515,
+        "perPoint": [
+          {
+            "connectedPct": 20,
+            "collisions": 6,
+            "withUnconnected": 6
+          },
+          {
+            "connectedPct": 30,
+            "collisions": 7,
+            "withUnconnected": 7
+          },
+          {
+            "connectedPct": 40,
+            "collisions": 7,
+            "withUnconnected": 7
+          },
+          {
+            "connectedPct": 50,
+            "collisions": 3,
+            "withUnconnected": 3
+          },
+          {
+            "connectedPct": 60,
+            "collisions": 4,
+            "withUnconnected": 4
+          },
+          {
+            "connectedPct": 70,
+            "collisions": 4,
+            "withUnconnected": 4
+          },
+          {
+            "connectedPct": 80,
+            "collisions": 2,
+            "withUnconnected": 2
+          }
+        ]
+      }
+    }
+  ]
+}
