@@ -215,6 +215,7 @@
         "collisionsPer1000": 1.73
       }
     ],
+    "levelsWithoutCollision": 6,
     "noV2vCollisionsPer1000": 1.4219516515080104,
     "staleness": [
       {
