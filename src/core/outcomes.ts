@@ -47,16 +47,19 @@ export function outcomesStep(world: World): void {
   const previousNear = new Set(world.activeNear);
   const pairs = new Set<string>(), collided = new Set<string>();
   const liveAtStart = new Set(world.cars.filter(car => car.wreckUntil === null).map(car => car.id));
+  const rects = world.cars.map(rectFor);
+  const keyOf = (a: Car, b: Car): string => `${Math.min(a.id, b.id)}:${Math.max(a.id, b.id)}`;
   for (let i = 0; i < world.cars.length; i++) for (let j = i + 1; j < world.cars.length; j++) {
     const a = world.cars[i]!, b = world.cars[j]!;
-    const key = `${Math.min(a.id, b.id)}:${Math.max(a.id, b.id)}`;
-    const ra = rectFor(a), rb = rectFor(b), apart = Math.hypot(ra.x - rb.x, ra.y - rb.y) > BROAD_PHASE_M;
-    const collision = !apart && overlaps(ra, rb), close = !apart && footprintDistance(ra, rb) < 1;
+    const ra = rects[i]!, rb = rects[j]!, apart = Math.hypot(ra.x - rb.x, ra.y - rb.y) > BROAD_PHASE_M;
+    const collision = !apart && overlaps(ra, rb);
+    // footprintDistance is 0 for overlapping rectangles, so `close` only matters (and is only computed) without a collision.
+    const close = !apart && !collision && footprintDistance(ra, rb) < 1;
     if (collision) {
-      collided.add(key);
+      collided.add(keyOf(a, b));
       if (liveAtStart.has(a.id) || liveAtStart.has(b.id)) collide(world, a, b);
-    } else if (close) pairs.add(key);
-    else if (previousNear.has(key)) recordNearMiss(world, a.id, b.id);
+    } else if (close) pairs.add(keyOf(a, b));
+    else if (previousNear.size > 0 && previousNear.has(keyOf(a, b))) recordNearMiss(world, a.id, b.id);
   }
   for (const key of previousNear) if (!pairs.has(key) && !collided.has(key)) {
     const [a = -1, b = -1] = key.split(':').map(Number);

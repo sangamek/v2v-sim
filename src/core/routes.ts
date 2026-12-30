@@ -5,6 +5,8 @@ export interface Route {
   id: string; approach: Approach; kind: RouteKind; points: Point[]; length: number;
   speedCap: number; tiles: number[]; spans: Record<number, [number, number]>;
   radius: number | null; center: Point | null;
+  /** Dense index 0..11 (approach * 3 + kind), for table lookups. */
+  index: number;
   entryEndS: number; outboundStartS: number; arcStartAngle: number | null; arcSweep: number;
 }
 export interface RoutePose { position: Point; heading: number }
@@ -17,16 +19,22 @@ const exits: Record<Approach, Record<RouteKind, Approach>> = {
   S: { straight: 'N', left: 'W', right: 'E' }, W: { straight: 'E', left: 'N', right: 'S' },
 };
 export const exitApproach = (approach: Approach, kind: RouteKind): Approach => exits[approach][kind];
-const routeCache = new Map<string, Route>();
+const APPROACH_INDEX: Record<Approach, number> = { N: 0, E: 1, S: 2, W: 3 };
+const KIND_INDEX: Record<RouteKind, number> = { straight: 0, left: 1, right: 2 };
+/** A route is an immutable function of (approach, kind): a lazily filled table of deep-frozen values. */
+const routeTable: (Route | undefined)[] = new Array(12);
 export function makeRoute(approach: Approach, kind: RouteKind): Route {
-  const key = `${approach}-${kind}`;
-  const cached = routeCache.get(key);
-  if (cached) return cached;
-  const route = buildRoute(approach, kind);
-  routeCache.set(key, route);
-  return route;
+  const index = APPROACH_INDEX[approach] * 3 + KIND_INDEX[kind];
+  return routeTable[index] ?? (routeTable[index] = freezeRoute(buildRoute(approach, kind, index)));
 }
-function buildRoute(approach: Approach, kind: RouteKind): Route {
+function freezeRoute(route: Route): Route {
+  for (const point of route.points) Object.freeze(point);
+  if (route.center) Object.freeze(route.center);
+  for (const span of Object.values(route.spans)) Object.freeze(span);
+  Object.freeze(route.points); Object.freeze(route.tiles); Object.freeze(route.spans);
+  return Object.freeze(route);
+}
+function buildRoute(approach: Approach, kind: RouteKind, index: number): Route {
   const start = edgePoint(approach, 0, true), end = edgePoint(exitApproach(approach, kind), 0, false);
   const entryEndS = 60 - BOX_HALF;
   const radius = kind === 'straight' ? null : kind === 'right' ? 1.75 : 5.25;
@@ -48,7 +56,7 @@ function buildRoute(approach: Approach, kind: RouteKind): Route {
   const partial: Route = {
     id: `${approach}-${kind}`, approach, kind, points: radius === null ? [start, end] : [start, a0, b, end],
     length, speedCap: kind === 'right' ? 4 : kind === 'left' ? 6 : 11,
-    tiles: [], spans: {}, radius, center, entryEndS, outboundStartS, arcStartAngle, arcSweep,
+    tiles: [], spans: {}, index, radius, center, entryEndS, outboundStartS, arcStartAngle, arcSweep,
   };
   const crossed = crossedTiles(partial);
   partial.tiles = crossed.tiles;
@@ -72,12 +80,16 @@ export function routePose(route: Route, s: number): RoutePose {
   }
   return linePose(route.points[2]!, route.points[3]!, at - route.outboundStartS);
 }
+/** Length and heading of a straight segment, memoised by its start point (segments are immutable). */
+const segmentInfo = new WeakMap<Point, { b: Point; length: number; heading: number }>();
 function linePose(a: Point, b: Point, distanceAlong: number): RoutePose {
-  const length = distance(a, b), f = length ? Math.max(0, Math.min(1, distanceAlong / length)) : 0;
-  return {
-    position: { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f },
-    heading: normalizeHeading(Math.atan2(b.y - a.y, b.x - a.x)),
-  };
+  let info = segmentInfo.get(a);
+  if (!info || info.b !== b) {
+    info = { b, length: distance(a, b), heading: normalizeHeading(Math.atan2(b.y - a.y, b.x - a.x)) };
+    segmentInfo.set(a, info);
+  }
+  const length = info.length, f = length ? Math.max(0, Math.min(1, distanceAlong / length)) : 0;
+  return { position: { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }, heading: info.heading };
 }
 function normalizeHeading(heading: number): number {
   while (heading <= -Math.PI) heading += 2 * Math.PI;

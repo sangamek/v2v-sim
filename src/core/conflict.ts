@@ -33,8 +33,8 @@ const WAITING_EXIT_SPEED = 2;
 /** What one car believes about another (or itself): position along its route and speed at "now". */
 interface Est {
   id: number; route: Route; s: number; speed: number; accel: number; wreck: boolean; stale: boolean;
-  /** Per-tick memo of `occupancy` by tile; an estimate is rebuilt every tick. */
-  memo?: Map<number, Interval | null>;
+  /** Per-tick memo of `occupancy` by tile (0..15, undefined = not yet computed); an estimate is rebuilt every tick. */
+  memo?: (Interval | null | undefined)[];
 }
 type Interval = [number, number];
 
@@ -49,6 +49,25 @@ function fromBsm(world: World, msg: Bsm): Est {
     id: msg.sender, route, s: Math.min(route.length, msg.s + msg.speed * ticks * DT), speed: msg.speed,
     accel: Math.max(0, Math.min(MAX_ACCEL, msg.accel)), wreck: false, stale: ticks > STALE_AGE_TICKS,
   };
+}
+/**
+ * Per-tick memo of estimates: a message is one object shared by every inbox it was delivered to, and an estimate is a
+ * pure function of it and the tick, so all observers can share one estimate (and its `occupancy` memo).
+ */
+class EstCache {
+  private readonly bsms = new Map<Bsm, Est>();
+  private readonly cars = new Map<Car, Est>();
+  constructor(private readonly world: World) {}
+  bsm(msg: Bsm): Est {
+    let est = this.bsms.get(msg);
+    if (!est) { est = fromBsm(this.world, msg); this.bsms.set(msg, est); }
+    return est;
+  }
+  car(car: Car): Est {
+    let est = this.cars.get(car);
+    if (!est) { est = fromCar(car); this.cars.set(car, est); }
+    return est;
+  }
 }
 /** Time and final speed to cover `dist` from speed `v`: constant speed, or accelerating if the last message said so. */
 function travel(v: number, accel: number, vmax: number, dist: number): { t: number; v: number } {
@@ -74,9 +93,9 @@ function timeTo(e: Est, p: number): number {
 }
 /** Seconds from now that the car occupies `tile`: null if it never will (or already has). */
 function occupancy(e: Est, tile: number): Interval | null {
-  const memo = e.memo ??= new Map();
-  if (!memo.has(tile)) memo.set(tile, computeOccupancy(e, tile));
-  return memo.get(tile)!;
+  const memo = e.memo ??= new Array(16);
+  const known = memo[tile];
+  return known !== undefined ? known : (memo[tile] = computeOccupancy(e, tile));
 }
 function computeOccupancy(e: Est, tile: number): Interval | null {
   const span = e.route.spans[tile];
@@ -86,12 +105,10 @@ function computeOccupancy(e: Est, tile: number): Interval | null {
   const exit = timeTo(e, span[1]);
   return e.stale ? [entry - STALE_WIDEN_S, exit + STALE_WIDEN_S] : [entry, exit];
 }
-const sharedCache = new Map<string, number[]>();
+const sharedCache: (number[] | undefined)[] = new Array(144);
 function sharedTiles(a: Route, b: Route): number[] {
-  const key = `${a.id}|${b.id}`;
-  let shared = sharedCache.get(key);
-  if (!shared) { shared = a.tiles.filter(tile => b.tiles.includes(tile)); sharedCache.set(key, shared); }
-  return shared;
+  const slot = a.index * 12 + b.index;
+  return sharedCache[slot] ??= a.tiles.filter(tile => b.tiles.includes(tile));
 }
 /** Fastest speed from which `x` still arrives after `other` has left every conflicting tile, plus the margin. */
 function arrivalCap(x: Est, other: Est, tiles: number[]): number {
@@ -112,18 +129,18 @@ function arrivalCap(x: Est, other: Est, tiles: number[]): number {
  * the rest. The one exception is a wreck the car has actionably sighted: it is used where it stands, not as the
  * moving car its last message described.
  */
-function knowledge(world: World, car: Car, byId: Map<number, Car>): Est[] {
+function knowledge(world: World, car: Car, byId: Map<number, Car>, cache: EstCache): Est[] {
   const known: Est[] = [], heard = new Set<number>(), sighted = new Set(actionableSightings(world, car.id));
   for (const msg of Object.values(world.v2v.inbox[String(car.id)] ?? {})) {
     const sender = byId.get(msg.sender);
     if (!sender) continue;
     if (sender.wreckUntil !== null && sighted.has(msg.sender)) continue;
-    known.push(fromBsm(world, msg));
+    known.push(cache.bsm(msg));
     heard.add(msg.sender);
   }
   for (const id of sighted) {
     const other = byId.get(id);
-    if (other && !heard.has(id)) known.push(fromCar(other));
+    if (other && !heard.has(id)) known.push(cache.car(other));
   }
   return known.filter(est => {
     const other = byId.get(est.id)!;
@@ -142,13 +159,17 @@ const MAX_BRAKE = 7;
  * does not change because a tile enters or leaves the time filter.
  */
 function tier(e: Est, shared: number[]): number {
-  const first = Math.min(...shared.map(t => e.route.spans[t]![0]));
+  let first = Infinity;
+  for (const t of shared) first = Math.min(first, e.route.spans[t]![0]);
   if (e.s >= first) return 3;
   if (e.speed ** 2 / (2 * MAX_BRAKE) > first - e.s) return 2;
   return insideBox(e) ? 1 : 0;
 }
-const entryOf = (e: Est, shared: number[]): number =>
-  Math.min(...shared.map(t => occupancy(e, t)?.[0] ?? Infinity)) + (e.stale ? STALE_WIDEN_S : 0);
+function entryOf(e: Est, shared: number[]): number {
+  let first = Infinity;
+  for (const t of shared) first = Math.min(first, occupancy(e, t)?.[0] ?? Infinity);
+  return first + (e.stale ? STALE_WIDEN_S : 0);
+}
 /** Both cars are waiting: below the enter speed, or below the wider exit speed while the pair was yielding. */
 const bothWaiting = (a: Est, b: Est, yielding: boolean): boolean => {
   const limit = yielding ? WAITING_EXIT_SPEED : WAITING_SPEED;
@@ -191,15 +212,16 @@ function announceYield(world: World, carId: number, target: number): void {
 /** Decides for every live car whether to give way. Returns the speed cap of each car that must. */
 export function conflictStep(world: World): Map<number, number> {
   const caps = new Map<number, number>(), byId = new Map(world.cars.map(car => [car.id, car]));
+  const cache = new EstCache(world);
   const priorYield = { ...world.v2v.yieldingTo }; // last tick's decisions, whatever order the cars are visited in
   for (const car of world.cars) {
     if (car.wreckUntil !== null) continue;
     const key = String(car.id), previous = new Set(world.v2v.conflicts[key] ?? []);
-    const own = fromCar(car), broadcast = world.v2v.lastSent[key];
-    const self = car.connected && broadcast ? fromBsm(world, broadcast) : own;
+    const own = cache.car(car), broadcast = world.v2v.lastSent[key];
+    const self = car.connected && broadcast ? cache.bsm(broadcast) : own;
     const conflicting: number[] = [];
     let cap = Infinity, target: number | null = null;
-    for (const other of knowledge(world, car, byId)) {
+    for (const other of knowledge(world, car, byId, cache)) {
       const shared = sharedTiles(self.route, other.route).filter(tile => {
         const a = occupancy(self, tile), b = occupancy(other, tile);
         return a && b && a[0] < b[1] + MARGIN_S && b[0] < a[1] + MARGIN_S;
