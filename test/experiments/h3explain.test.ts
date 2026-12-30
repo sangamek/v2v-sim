@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { h3Evidence, h3Paragraphs } from '../../src/experiments/h3explain.js';
 import { collectGaps, gapStats, measureStaleness, percentile } from '../../src/experiments/staleness.js';
 import type { SimEvent } from '../../src/core/index.js';
-import { allSummary } from './helpers.js';
+import { failAfterTerminate } from '../../src/experiments/workerPool.js';
+import { summaryRow, ci, allSummary } from './helpers.js';
 
 const del = (tick: number, sender = 1, receiver = 2): SimEvent => ({ type: 'msgDelivered', tick, sender, receiver, messageSeq: tick });
 describe('delivery gaps', () => {
@@ -19,8 +20,10 @@ describe('delivery gaps', () => {
   it('computes nearest-rank percentiles and exceedance shares from the core thresholds', () => {
     expect(percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 0.95)).toBe(10);
     expect(percentile([1, 2, 3, 4], 0.5)).toBe(2);
-    const s = gapStats([2, 2, 2, 11, 21]); // 0.5 s = 10 ticks, 1.0 s = 20 ticks
-    expect(s).toMatchObject({ medianGapS: 0.1, maxGapS: 1.05, shareOver05s: 0.4, shareOver10s: 0.2 });
+    const s = gapStats([2, 2, 2, 10, 11, 20, 21, 30]); // 0.5 s = 10 ticks, 1.0 s = 20 ticks; exactly equal is not over
+    expect(s).toMatchObject({ shareOver05s: 4 / 8, shareOver10s: 2 / 8 });
+    expect(gapStats([10, 20])).toMatchObject({ shareOver05s: 0.5, shareOver10s: 0 });
+    expect(gapStats([10])).toMatchObject({ shareOver05s: 0, shareOver10s: 0 });
   });
   it('shows 0.1 s gaps at 0% loss and longer gaps at 60% loss, deterministically', () => {
     const a = measureStaleness(0, 1001, 10), b = measureStaleness(60, 1001, 10);
@@ -38,7 +41,38 @@ describe('H3 note', () => {
     expect(text).toContain(`${stale[1]!.p95GapS} s at 60%`);
     expect(text).toContain('consistent with');
     expect(text).toContain('25 m sensor');
+    expect(text).toContain('the newest message held from that sender had aged past X s');
+    expect(text).toContain('plus the 0.1 s transit');
+    expect(text).toContain('the age at which the core widens the sender');
+    expect(text).toContain('consistent with, not proof of, loss adding little');
+    expect(text).not.toContain('so there is little');
+    expect(text).not.toContain('a message that old');
     expect(text).toContain('S1, 0% connected');
   });
+  it('counts zero-collision levels from raw run totals, not the rounded rate', () => {
+    const rows = [0, 10, 20].map(l => summaryRow({ sweep: 'S2', lossPct: l, collisionTotal: l === 10 ? 1 : 0 }, ci(l === 10 ? 0.001 : 0, 0)));
+    const e = h3Evidence(rows, []);
+    expect(e.s2[1]!.collisionsPer1000).toBe(0); // the rounded rate hides the collision
+    expect(e.levelsWithoutCollision).toBe(2);
+    expect(h3Paragraphs(e)[0]).toContain('2 of 3 loss levels had no collision in any seed');
+  });
   it('is empty without S2 data', () => expect(h3Paragraphs(h3Evidence([], []))).toEqual([]));
+});
+
+describe('failAfterTerminate', () => {
+  it('terminates every worker and waits for all to settle before rejecting', async () => {
+    const order: string[] = [];
+    let release!: () => void;
+    const slow = { terminate: () => new Promise<void>(res => { release = () => { order.push('slow settled'); res(); }; }) };
+    const failing = { terminate: () => { order.push('failing called'); return Promise.reject(new Error('x')); } };
+    const fast = { terminate: () => { order.push('fast called'); return Promise.resolve(0); } };
+    const err = new Error('boom'), rejected: unknown[] = [];
+    const done = failAfterTerminate([slow, failing, fast], err, e => { order.push('reject'); rejected.push(e); });
+    await Promise.resolve(); await Promise.resolve();
+    expect(order).toEqual(['failing called', 'fast called']);
+    expect(rejected).toEqual([]); // the slow worker has not settled yet
+    release(); await done;
+    expect(order).toEqual(['failing called', 'fast called', 'slow settled', 'reject']);
+    expect(rejected).toEqual([err]);
+  });
 });

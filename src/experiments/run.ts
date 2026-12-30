@@ -10,6 +10,7 @@ import { evaluateAll } from './hypotheses.js';
 import { buildHtml } from './html.js';
 import type { RunRow } from './runOne.js';
 import { S2_LOSS, UNIQUE_RUNS } from './sweep.js';
+import { failAfterTerminate } from './workerPool.js';
 import { expandRows } from './dedupe.js';
 import { summarise, summaryCsv } from './summary.js';
 
@@ -28,7 +29,7 @@ function runSweep(): Promise<RunRow[]> {
       next += BATCH;
     };
     for (const w of workers) {
-      w.on('error', e => { void Promise.all(workers.map(x => x.terminate())).then(() => reject(e)); });
+      w.on('error', e => { void failAfterTerminate(workers, e, reject); });
       w.on('message', raw => {
         const batch = (raw as { rows: RunRow[] }).rows;
         rows.push(...batch); done += batch.length;

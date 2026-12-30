@@ -11,6 +11,9 @@ export interface StalenessRow {
   shareOver05s: number; shareOver10s: number;
   reactionS: number; staleAfterS: number; dropAfterS: number;
 }
+const LATENCY_MS = 100;
+/** One-way transit in seconds: the latency of this measurement. */
+export const TRANSIT_S = LATENCY_MS / 1000;
 const key = (a: number, b: number): string => `${a}>${b}`;
 
 /**
@@ -46,7 +49,7 @@ export function gapStats(gapTicks: readonly number[]): Pick<StalenessRow, 'media
 }
 /** One deterministic run at 100% connected, 100 ms latency, density 12, sensor 25 m (section 9 defaults). */
 export function measureStaleness(lossPct: number, seed: number, simS: number): StalenessRow {
-  const w = createWorld({ connectedPct: 100, lossPct, latencyMs: 100, densityPerMin: 12, sensorRangeM: 25 }, seed);
+  const w = createWorld({ connectedPct: 100, lossPct, latencyMs: LATENCY_MS, densityPerMin: 12, sensorRangeM: 25 }, seed);
   const all: SimEvent[] = [];
   for (let i = 0; i < Math.round(simS / DT); i++) { step(w); all.push(...events(w, tick(w) - 1)); }
   const { gaps, pairs } = collectGaps(all);
