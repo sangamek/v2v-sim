@@ -2,7 +2,7 @@ import type { SimConfig } from '../core/index.js';
 
 export const DEFAULT_SEED = 20260101;
 export const DEFAULT_CONFIG: SimConfig = {
-  connectedPct: 50, lossPct: 10, latencyMs: 100, densityPerMin: 12, sensorRangeM: 30,
+  connectedPct: 100, lossPct: 10, latencyMs: 100, densityPerMin: 12, sensorRangeM: 30,
 };
 export type SliderKey = 'connectedPct' | 'lossPct' | 'latencyMs' | 'densityPerMin' | 'sensorRangeM';
 export interface SliderDef {

@@ -1,12 +1,28 @@
 import { formatSimTime } from './format.js';
 import { LiveThrottle } from './liveRegion.js';
-import { PANE_TITLES, type CollisionStop, type PaneId } from './session.js';
+import { PANE_TITLES, type CollisionHit, type CollisionStop, type PaneId } from './session.js';
 
 /** Text for the collision bar and the live region; names every pane that crashed on the stopping tick. */
-export function collisionMessage(panes: readonly PaneId[], tick: number, count: number): string {
+export function collisionMessage(
+  panes: readonly PaneId[], tick: number, count: number, hits: CollisionStop['hits'] = {},
+): string {
   const names = panes.map(id => PANE_TITLES[id]);
   // The running count and sim time keep two collisions with the same panes from reading identically.
-  return `Collision ${count} at ${formatSimTime(tick)} in the ${names.join(' and ')} ${names.length > 1 ? 'panes' : 'pane'}. The simulation is paused.`;
+  return `Collision ${count} at ${formatSimTime(tick)} in the ${names.join(' and ')} ${names.length > 1 ? 'panes' : 'pane'}. ${matchNote(hits)}The simulation is paused.`;
+}
+const samePair = (a: CollisionHit, b: CollisionHit): boolean =>
+  Math.min(a.carA, a.carB) === Math.min(b.carA, b.carB) && Math.max(a.carA, a.carB) === Math.max(b.carA, b.carB);
+/**
+ * Why a crash can look the same with and without V2V: when the cars that hit each other in the With V2V pane both
+ * had no V2V, the message can't have helped them. Empty when there is nothing to explain.
+ */
+export function matchNote(hits: CollisionStop['hits']): string {
+  const withHit = hits.with;
+  if (!withHit || withHit.kind !== 'unconnectedUnconnected') return '';
+  if (hits.without && samePair(hits.without, withHit)) {
+    return `Both panes crashed the same cars (#${Math.min(withHit.carA, withHit.carB)} and #${Math.max(withHit.carA, withHit.carB)}); neither has V2V, so the outcomes match. `;
+  }
+  return 'Neither car has V2V, so this crash happens the same way in both panes. ';
 }
 export const playLabel = (paused: boolean): string => (paused ? 'Play' : 'Pause');
 

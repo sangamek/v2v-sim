@@ -4,6 +4,8 @@ import { CONE_FILL, drawDemoUnder, type Ctx } from '../../src/ui/demoDraw.js';
 import { buildDemoFrame } from '../../src/ui/demoFrame.js';
 import { Announcer, collisionMessage } from '../../src/ui/demoState.js';
 import { DEFAULT_CONFIG } from '../../src/ui/config.js';
+/** These cases were found with 50% connected, the default before V2V-33 item 7; they keep that share. */
+const HALF = { ...DEFAULT_CONFIG, connectedPct: 50 };
 import { MAX_MARKERS, PULSE_TICKS, radioMarkers } from '../../src/ui/radioViz.js';
 import { Replay } from '../../src/ui/replay.js';
 import { Session } from '../../src/ui/session.js';
@@ -99,7 +101,7 @@ describe('R4 the per-frame refresh touches only the Play label', () => {
 
 describe('R5 stop and frame outputs', () => {
   it('one advance(2400) stops on the collision tick, not later', () => {
-    const s = new Session(DEFAULT_CONFIG, 2);
+    const s = new Session(HALF, 2);
     s.advance(2400);
     expect(s.collision?.tick).toBe(553);
     expect(s.tick).toBe(554);

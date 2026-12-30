@@ -46,7 +46,7 @@ export class Demo {
     if (stop && fresh.length) {
       this.time.setPaused(true); this.hooks.onTimeChange();
       for (const pane of fresh) this.flash(pane);
-      const text = collisionMessage(fresh, stop.tick, this.tracker.nextNumber());
+      const text = collisionMessage(fresh, stop.tick, this.tracker.nextNumber(), stop.hits);
       byId('collision-text').textContent = text; this.announcer.say(text);
     }
     const show = !!stop && !this.replay.active;

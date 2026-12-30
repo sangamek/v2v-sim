@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { SimEvent } from '../../src/core/index.js';
+import { counters, createWorld, step, type SimEvent } from '../../src/core/index.js';
 import { BADGE_H, boxesIntersect, placeBadge, rangeLabelBox } from '../../src/ui/badgeLayout.js';
 import type { SimConfig } from '../../src/core/index.js';
-import { DEFAULT_CONFIG, SLIDERS } from '../../src/ui/config.js';
+import { DEFAULT_CONFIG, DEFAULT_SEED, SLIDERS, paneConfigs } from '../../src/ui/config.js';
 import { Announcer, CollisionTracker, collisionMessage } from '../../src/ui/demoState.js';
 import { MAX_MARKERS, radioMarkers } from '../../src/ui/radioViz.js';
 import { Session } from '../../src/ui/session.js';
@@ -147,5 +147,57 @@ describe('V2V-32 yield badge never covers the radio-range label', () => {
   it('leaves a badge where it was wanted when nothing is in the way, and without a label', () => {
     expect(placeBadge(100, 100, 80, 17, 400, 400, { x: 12, y: 12, w: 200, h: 20 })).toEqual({ x: 100, y: 100, w: 80, h: 17 });
     expect(placeBadge(20, 14, 80, 17, 400, 400)).toEqual({ x: 20, y: 14, w: 80, h: 17 });
+  });
+});
+
+describe('V2V-35 crashes between two unconnected cars are explained', () => {
+  const uu = { carA: 2, carB: 3, kind: 'unconnectedUnconnected' as const };
+  const cu = { carA: 2, carB: 3, kind: 'connectedUnconnected' as const };
+  it('an unconnectedUnconnected crash in the With V2V pane says neither car has V2V', () => {
+    const text = collisionMessage(['with'], 151, 1, { with: uu });
+    expect(text).toContain('Neither car has V2V, so this crash happens the same way in both panes.');
+    expect(text).toContain('The simulation is paused.');
+  });
+  it('a connectedUnconnected crash carries no such note', () => {
+    expect(collisionMessage(['with'], 151, 1, { with: cu })).not.toMatch(/V2V, so|outcomes match/);
+    expect(collisionMessage(['without'], 151, 1, { without: uu })).not.toMatch(/outcomes match|Neither car/);
+    expect(collisionMessage(['with'], 151, 1)).not.toMatch(/Neither car/);
+  });
+  it('both panes stopping on the same pair say once that the outcomes match', () => {
+    const text = collisionMessage(['without', 'with'], 151, 1, { without: { ...uu, carA: 3, carB: 2 }, with: uu });
+    expect(text.match(/outcomes match/g)).toHaveLength(1);
+    expect(text).toContain('#2 and #3');
+    expect(text).not.toContain('happens the same way in both panes');
+    const other = collisionMessage(['without', 'with'], 151, 1, { without: { ...uu, carB: 4 }, with: uu });
+    expect(other).not.toContain('outcomes match');
+  });
+  it('default seed at 50% connected: the real stop is #2 x #3 in both panes and its message has the note', () => {
+    const s = new Session({ ...DEFAULT_CONFIG, connectedPct: 50 }, DEFAULT_SEED);
+    for (let i = 0; i < 1200 && !s.collision; i++) s.advance(1);
+    const stop = s.collision!;
+    expect(stop.panes).toEqual(['without', 'with']);
+    expect(stop.hits.with).toMatchObject({ kind: 'unconnectedUnconnected' });
+    const text = collisionMessage(stop.panes, stop.tick, 1, stop.hits);
+    expect(text).toContain('neither has V2V, so the outcomes match');
+  });
+});
+
+describe('V2V-33 item 7: free play defaults to 100% connected', () => {
+  it('uses 100% connected and the default seed', () => {
+    expect(DEFAULT_CONFIG.connectedPct).toBe(100);
+    expect(DEFAULT_SEED).toBe(20260101);
+  });
+  it('within the first minute Without V2V crashes and With V2V does not', () => {
+    const p = paneConfigs(DEFAULT_CONFIG, DEFAULT_SEED);
+    const without = createWorld(p.without, p.seed), withV2v = createWorld(p.with, p.seed);
+    let firstWithout = -1;
+    for (let t = 1; t <= 1200; t++) {
+      step(without); step(withV2v);
+      if (firstWithout < 0 && counters(without).collisions.total > 0) firstWithout = t;
+      expect(counters(withV2v).collisions.total, `tick ${t}`).toBe(0);
+    }
+    expect(firstWithout).toBeGreaterThan(0);
+    expect(counters(without).collisions.total).toBeGreaterThanOrEqual(1);
+    expect(firstWithout).toBeLessThanOrEqual(200); // measured: 152 steps (collision event at tick 151, about 7.6 s)
   });
 });
