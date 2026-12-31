@@ -2,7 +2,7 @@ import type { SimConfig } from '../core/index.js';
 
 export const DEFAULT_SEED = 20260101;
 export const DEFAULT_CONFIG: SimConfig = {
-  connectedPct: 50, lossPct: 10, latencyMs: 100, densityPerMin: 12, sensorRangeM: 30,
+  connectedPct: 100, lossPct: 10, latencyMs: 100, densityPerMin: 12, sensorRangeM: 30,
 };
 export type SliderKey = 'connectedPct' | 'lossPct' | 'latencyMs' | 'densityPerMin' | 'sensorRangeM';
 export interface SliderDef {
@@ -16,7 +16,7 @@ export const SLIDERS: readonly SliderDef[] = [
   { key: 'latencyMs', label: 'Latency', min: 0, max: 1000, step: 10, unit: ' ms',
     hint: 'Latency: how long a message takes to travel between cars' },
   { key: 'densityPerMin', label: 'Traffic density', min: 2, max: 30, step: 1, unit: ' cars/min',
-    hint: 'Traffic density: how many cars arrive each minute, across all four roads' },
+    hint: 'Traffic density: how many cars arrive each minute on each road' },
   { key: 'sensorRangeM', label: 'Sensor range', min: 10, max: 60, step: 1, unit: ' m',
     hint: 'Sensor range: how far a car can see another car without any message' },
 ];

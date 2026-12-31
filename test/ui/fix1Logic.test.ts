@@ -40,7 +40,7 @@ describe('F1 tour Play label', () => {
 describe('F2 replay end', () => {
   it('reports a stop once: a replay leaves the stop in place and it is not announced again', () => {
     const t = new CollisionTracker();
-    const stop = { panes: ['without' as const], pane: 'without' as const, tick: 99 };
+    const stop = { panes: ['without' as const], pane: 'without' as const, tick: 99, hits: {} };
     expect(t.observe(stop)).toEqual(['without']);
     expect(t.observe(stop)).toEqual([]); // frames during and after a replay
     expect(t.observe(null)).toEqual([]);
@@ -67,7 +67,7 @@ describe('F3 same-tick crashes', () => {
     expect(collisionMessage(['without', 'with'], 100, 1)).toContain('Without V2V and With V2V panes');
   });
   it('the tracker hands back both panes', () => {
-    const stop = { panes: ['without' as const, 'with' as const], pane: 'without' as const, tick: 5 };
+    const stop = { panes: ['without' as const, 'with' as const], pane: 'without' as const, tick: 5, hits: {} };
     expect(new CollisionTracker().observe(stop)).toEqual(['without', 'with']);
   });
 });

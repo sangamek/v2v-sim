@@ -1,7 +1,7 @@
 import { BOX_HALF, TILE_SIZE } from '../core/geometry.js';
 import type { DemoFrame } from './demoFrame.js';
 import { THEME } from './theme.js';
-import { BADGE_H, clampBadge } from './badgeLayout.js';
+import { BADGE_H, placeBadge, rangeLabelBox, type Box } from './badgeLayout.js';
 import { VIEW_HALF_M } from './radioViz.js';
 import { toScreen, type Viewport } from './viewport.js';
 
@@ -48,8 +48,15 @@ export function drawDemoUnder(ctx: Ctx, v: Viewport, f: DemoFrame): void {
 }
 /** Yield badges: drawn after the cars so no car covers one, and clamped inside the canvas. */
 export function drawDemoBadges(ctx: Ctx, v: Viewport, f: DemoFrame): void {
-  for (const b of f.badges) drawBadge(ctx, v, b.at, b.text);
+  let avoid: Box | undefined;
+  if (f.hover?.coversView) { // the range label sits top-left; badges must not cover it
+    ctx.font = RANGE_FONT;
+    avoid = rangeLabelBox(v.cx, v.cy, v.scale, ctx.measureText(rangeCueText(f.hover.radioRangeM)).width, VIEW_HALF_M);
+  }
+  for (const b of f.badges) drawBadge(ctx, v, b.at, b.text, avoid);
 }
+const RANGE_FONT = '600 12px system-ui, sans-serif';
+const rangeCueText = (rangeM: number): string => `Radio range ${rangeM} m covers the whole view`;
 function drawHover(ctx: Ctx, v: Viewport, h: NonNullable<DemoFrame['hover']>): void {
   const p = toScreen(v, h.at.x, h.at.y);
   ctx.strokeStyle = THEME.accent; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
@@ -67,10 +74,10 @@ function drawHover(ctx: Ctx, v: Viewport, h: NonNullable<DemoFrame['hover']>): v
 function drawRangeCue(ctx: Ctx, v: Viewport, rangeM: number): void {
   const half = VIEW_HALF_M * v.scale, x = v.cx - half + 6, y = v.cy - half + 6, side = 2 * half - 12;
   ctx.strokeStyle = THEME.accent; ctx.lineWidth = 2; ctx.setLineDash([8, 5]); ctx.strokeRect(x, y, side, side);
-  ctx.setLineDash([]); ctx.font = '600 12px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-  const text = `Radio range ${rangeM} m covers the whole view`, w = ctx.measureText(text).width + 10;
-  ctx.fillStyle = '#0b1016'; ctx.fillRect(x + 6, y + 6, w, 20);
-  ctx.fillStyle = THEME.accent; ctx.fillText(text, x + 11, y + 10);
+  ctx.setLineDash([]); ctx.font = RANGE_FONT; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  const text = rangeCueText(rangeM), box = rangeLabelBox(v.cx, v.cy, v.scale, ctx.measureText(text).width, VIEW_HALF_M);
+  ctx.fillStyle = '#0b1016'; ctx.fillRect(box.x, box.y, box.w, box.h);
+  ctx.fillStyle = THEME.accent; ctx.fillText(text, box.x + 5, box.y + 4);
 }
 function drawRadio(ctx: Ctx, v: Viewport, f: DemoFrame): void {
   for (const p of f.pulses) {
@@ -87,11 +94,11 @@ function drawRadio(ctx: Ctx, v: Viewport, f: DemoFrame): void {
     ctx.globalAlpha = 1;
   }
 }
-function drawBadge(ctx: Ctx, v: Viewport, at: { x: number; y: number }, text: string): void {
+function drawBadge(ctx: Ctx, v: Viewport, at: { x: number; y: number }, text: string, avoid?: Box): void {
   const p = toScreen(v, at.x, at.y);
   ctx.font = '600 11px system-ui, sans-serif';
   const w = ctx.measureText(text).width + 10;
-  const box = clampBadge(p.x - w / 2, p.y - 26, w, BADGE_H, v.cx * 2, v.cy * 2);
+  const box = placeBadge(p.x - w / 2, p.y - 26, w, BADGE_H, v.cx * 2, v.cy * 2, avoid);
   ctx.fillStyle = '#0b1016'; ctx.strokeStyle = THEME.warn; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.roundRect(box.x, box.y, w, BADGE_H, 4); ctx.fill(); ctx.stroke();
   ctx.fillStyle = THEME.warn; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

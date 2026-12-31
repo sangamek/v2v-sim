@@ -9,6 +9,9 @@ import { Replay } from '../../src/ui/replay.js';
 import { Session } from '../../src/ui/session.js';
 import { TOUR_IDLE, TOUR_SCENES, resetPlan, sceneConfig, startTour } from '../../src/ui/tourScenes.js';
 
+/** These cases were found with 50% connected, the default before V2V-33 item 7; they keep that share. */
+const HALF = { ...DEFAULT_CONFIG, connectedPct: 50 };
+
 const raw = (g: Record<string, unknown>): string => Object.values(g)[0] as string;
 const demoSrc = raw(import.meta.glob('../../src/ui/demo.ts', { eager: true, query: '?raw', import: 'default' }));
 const replaySrc = raw(import.meta.glob('../../src/ui/replay.ts', { eager: true, query: '?raw', import: 'default' }));
@@ -99,7 +102,7 @@ describe('R4 the per-frame refresh touches only the Play label', () => {
 
 describe('R5 stop and frame outputs', () => {
   it('one advance(2400) stops on the collision tick, not later', () => {
-    const s = new Session(DEFAULT_CONFIG, 2);
+    const s = new Session(HALF, 2);
     s.advance(2400);
     expect(s.collision?.tick).toBe(553);
     expect(s.tick).toBe(554);

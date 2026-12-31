@@ -14,7 +14,13 @@ export interface Pane {
   id: PaneId; world: World; series: PaneSeries; history: SnapshotRing<WorldSnapshot>; watch: CollisionWatch;
 }
 /** `panes`: every pane that recorded a collision on the stopping tick (both can, on the same tick); `pane` is the first. */
-export interface CollisionStop { panes: PaneId[]; pane: PaneId; tick: number }
+export interface CollisionStop {
+  panes: PaneId[]; pane: PaneId; tick: number;
+  /** The first collision event of each pane that stopped on this tick (who crashed and whether they had V2V). */
+  hits: Partial<Record<PaneId, CollisionHit>>;
+}
+export interface CollisionHit { carA: number; carB: number; kind: CollisionKind }
+export type CollisionKind = 'connectedConnected' | 'connectedUnconnected' | 'unconnectedUnconnected';
 /** Both worlds, stepped in lockstep. Rendering reads only through the core's public selectors. */
 export class Session {
   panes!: Record<PaneId, Pane>;
@@ -57,12 +63,20 @@ export class Session {
         if (id === 'with') this.radio.add(pane.world.tick, events(pane.world, pane.world.tick - 1));
         if (pane.watch.update(pane.world.collisionCounts.total)) {
           const tick = pane.world.tick - 1;
-          if (this.collision) this.collision.panes.push(id);
-          else this.collision = { panes: [id], pane: id, tick };
+          const hit = this.hitOf(pane);
+          if (this.collision) { this.collision.panes.push(id); if (hit) this.collision.hits[id] = hit; }
+          else this.collision = { panes: [id], pane: id, tick, hits: hit ? { [id]: hit } : {} };
         }
       }
       if (!this.sawDetected) this.sawDetected = this.hasDetected();
     }
+  }
+  private hitOf(pane: Pane): CollisionHit | null {
+    const w = pane.world;
+    for (const e of events(w, w.tick - 1)) {
+      if (e.type === 'collision') return { carA: e.carA, carB: e.carB, kind: e.kind };
+    }
+    return null;
   }
   private hasDetected(): boolean {
     return PANE_IDS.some(id => {

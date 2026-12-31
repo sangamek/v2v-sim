@@ -22,7 +22,6 @@ export class Demo {
   private returnFocus: HTMLElement | null = null;
   private tracker = new CollisionTracker();
   private announcer = new Announcer();
-  private collisionCount = 0;
   constructor(
     private session: Session, private time: TimeController, private sliders: SliderReader, private hooks: DemoHooks,
   ) {
@@ -47,7 +46,7 @@ export class Demo {
     if (stop && fresh.length) {
       this.time.setPaused(true); this.hooks.onTimeChange();
       for (const pane of fresh) this.flash(pane);
-      const text = collisionMessage(fresh, stop.tick, ++this.collisionCount);
+      const text = collisionMessage(fresh, stop.tick, this.tracker.nextNumber(), stop.hits);
       byId('collision-text').textContent = text; this.announcer.say(text);
     }
     const show = !!stop && !this.replay.active;
@@ -60,7 +59,7 @@ export class Demo {
   }
   /** Reset or tour change: forget any pause and replay. */
   clear(): void {
-    this.replay.cancel(); this.tracker.observe(null); this.announcer.clear();
+    this.replay.cancel(); this.tracker.reset(); this.announcer.clear(); byId('demo-live').textContent = '';
     byId('collision-bar').hidden = true; this.syncTrace();
   }
   get tourState(): TourState { return this.tour; }
